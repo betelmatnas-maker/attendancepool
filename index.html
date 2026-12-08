@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>נוכחות בחוגים</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0a4b78">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="נוכחות">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Rubik:wght@500;600&display=swap" rel="stylesheet">
 <style>
@@ -304,14 +312,14 @@ function vHome(){
   const cs=coursesSorted();
   if(isAdmin){
     const wk=weekStart(),ssW=sessionsOf('all').filter(s=>s.date>=wk),noT=cs.filter(c=>!(c.teachers||[]).length).length;
-    return`<div class="head"><div><h2>לוח בקרה</h2><p>כל החוגים, המדריכים והנוכחות במקום אחד.</p></div><a class="btn big" href="#new">+ חוג חדש</a></div>
+    return`${installCard()}<div class="head"><div><h2>לוח בקרה</h2><p>כל החוגים, המדריכים והנוכחות במקום אחד.</p></div><a class="btn big" href="#new">+ חוג חדש</a></div>
     <div class="kpis"><div class="kpi"><b>${cs.length}</b><span>חוגים</span></div><div class="kpi"><b>${staff.filter(s=>s.role==='teacher').length}</b><span>מדריכים</span></div>
     <div class="kpi"><b>${Object.values(S.members).filter(m=>!m.archived).length}</b><span>משתתפים</span></div><div class="kpi"><b>${ssW.reduce((n,s)=>n+nAtt(s),0)}</b><span>נוכחויות השבוע (${ssW.length} שיעורים)</span></div>
     ${noT?`<div class="kpi w"><b>${noT}</b><span>חוגים בלי מדריך</span></div>`:''}</div>
     ${cs.length?`<div class="cards">${cs.map(courseCard).join('')}</div>`:`<div class="empty"><h2>עוד אין חוגים</h2><p>מתחילים ביצירת חוג: שם, יום, מדריך/ה ורשימת משתתפים.<br>${staff.filter(s=>s.role==='teacher').length?'':'כדאי קודם להוסיף את המדריכים בלשונית <a href="#staff">צוות</a>.'}</p><a class="btn big" href="#new">+ חוג חדש</a></div>`}
     ${localCard()}`;
   }
-  return`<div class="head"><div><h2>החוגים שלי</h2><p>בוחרים חוג כדי לסמן נוכחות.</p></div></div>
+  return`${installCard()}<div class="head"><div><h2>החוגים שלי</h2><p>בוחרים חוג כדי לסמן נוכחות.</p></div></div>
   ${cs.length?`<div class="cards">${cs.map(courseCard).join('')}</div>`:'<div class="empty"><h2>עוד לא שובצת לחוג</h2><p>האדמין משבץ את המדריכים לחוגים. אחרי השיבוץ החוגים שלך יופיעו כאן עם רשימת המשתתפים.</p></div>'}`;
 }
 
@@ -361,6 +369,25 @@ function pasteBox(cid,withButton){
   </div>`;
 }
 function savePaste(cid){let n=0;ui.paste.forEach(r=>{if(!r.dup&&(r.first||r.last)){addMember(cid,r,false);n++}});ui.paste=[];return n}
+
+/* ---------- "add to home screen" hint ---------- */
+let installEvt=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;if(mode==='db')render()});
+window.addEventListener('appinstalled',()=>{installEvt=null;try{localStorage.setItem('att-installed','1')}catch(e){}render()});
+const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const isPhone=()=>isIOS()||/android/i.test(navigator.userAgent);
+function installCard(){
+  let hide=false;try{hide=localStorage.getItem('att-hint-off')==='1'||localStorage.getItem('att-installed')==='1'}catch(e){}
+  if(hide||isStandalone()||!isPhone())return'';
+  const how=installEvt?'<button class="btn" data-act="install">התקנת האפליקציה</button>'
+    :isIOS()?'<p style="margin:0">בספארי: לוחצים על כפתור השיתוף <b>⬆</b> (בתחתית המסך) ← <b>הוספה למסך הבית</b> ← <b>הוספה</b>.</p>'
+    :'<p style="margin:0">בכרום: לוחצים על <b>⋮</b> (למעלה) ← <b>הוספה למסך הבית</b> או <b>התקנת האפליקציה</b>.</p>';
+  return`<div class="card" style="margin:0 0 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-color:var(--pool)">
+    <img src="icon-192.png" alt="" width="52" height="52" style="border-radius:12px;flex:none">
+    <div style="flex:1 1 220px"><b>אייקון בטלפון</b><p class="muted" style="margin:2px 0 6px">כדי לפתוח את האפליקציה בלחיצה אחת ממסך הבית:</p>${how}</div>
+    <button class="xbtn" data-act="hintOff" aria-label="סגירה" style="color:var(--mut)">×</button></div>`;
+}
 
 /* ---------- course form (admin): new / edit ---------- */
 function vForm(){
@@ -462,7 +489,7 @@ function vMembers(c){
 }
 
 /* ---------- staff (admin) ---------- */
-function inviteText(s){return`שלום${s.name?' '+s.name:''},\nהוזמנת לאפליקציית הנוכחות בחוגים.\n1. נכנסים לכתובת: ${appUrl()}\n2. לוחצים "הרשמה" ונרשמים עם האימייל: ${s.email}\n3. מאשרים את המייל שיגיע (כדאי לבדוק גם בספאם), ונכנסים.`}
+function inviteText(s){return`שלום${s.name?' '+s.name:''},\nהוזמנת לאפליקציית הנוכחות בחוגים.\n1. נכנסים לכתובת: ${appUrl()}\n2. לוחצים "הרשמה" ונרשמים עם האימייל: ${s.email}\n3. מאשרים את המייל שיגיע (כדאי לבדוק גם בספאם), ונכנסים.\n4. כדי שיהיה אייקון בטלפון: באייפון (ספארי) לוחצים על כפתור השיתוף ← "הוספה למסך הבית". באנדרואיד (כרום) לוחצים על ⋮ ← "הוספה למסך הבית".`}
 function vStaff(){
   const rows=staff.slice().sort(byName).map(s=>{const st=staffStat[s.email.toLowerCase()],self=me&&s.email.toLowerCase()===me.email.toLowerCase();
     const status=!st||!st.registered?'ממתין/ה להרשמה':!st.confirmed?'נרשם/ה, עוד לא אישר/ה מייל':'פעיל/ה';
@@ -661,6 +688,8 @@ document.addEventListener('click',async e=>{
   else if(a==='excel')excel(t);
   else if(a==='copy')copyTable();
   else if(a==='backup')backup();
+  else if(a==='install'&&installEvt){installEvt.prompt();const r=await installEvt.userChoice;installEvt=null;if(r&&r.outcome==='accepted'){try{localStorage.setItem('att-installed','1')}catch(_){}}render()}
+  else if(a==='hintOff'){try{localStorage.setItem('att-hint-off','1')}catch(_){}render()}
   else if(a==='recheck')enter(me);
   else if(a==='changePw'){const v=$('#newPw').value;if(v.length<6)return toast('הסיסמה צריכה להיות לפחות 6 תווים');const{error}=await sb.auth.updateUser({password:v});toast(error?'שינוי הסיסמה נכשל: '+error.message:'הסיסמה שונתה');if(!error)$('#newPw').value=''}
   else if(a==='importLocal'){let x;try{x=JSON.parse(localStorage.getItem('att-data')||'{}')}catch(_){}if(x&&x.courses&&await importData(x)){try{localStorage.setItem('att-data-migrated',localStorage.getItem('att-data'));localStorage.removeItem('att-data')}catch(_){}render()}}
