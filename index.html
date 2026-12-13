@@ -152,6 +152,7 @@ tr.picked td{background:var(--panel)}
 .savebar.ok{border-color:var(--pool);color:var(--pool)}
 .savebar.dirty{background:var(--rope);border-color:var(--rope);color:var(--ropeInk)}
 .savebar.dirty .btn{background:var(--deep);border-color:var(--deep);min-width:140px}
+.savebar.dirty .btn.ghost{background:transparent;color:var(--ropeInk);border-color:var(--ropeInk)}
 .savebar.wait{border-color:var(--warn);color:var(--warn)}
 .login{max-width:420px;margin:10px auto 0;display:grid;gap:12px;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:22px}
 .login .err{color:var(--warn);font-weight:700;min-height:1.5em;margin:0}
@@ -218,7 +219,7 @@ function toRow(col,id,d){
 function fromRow(col,r){
   if(col==='courses')return{name:r.name,day:r.day==null?'':r.day,time:r.time||'',end:r.end_time||'',ticket:!!r.ticket,created:r.created||'',teachers:r.teachers||[],notify:r.notify_emails||[]};
   if(col==='members'){let f=r.first_name||'',l=r.last_name||'';if(!f&&!l)[f,l]=splitName(r.name);return{courseId:r.course_id,first:f,last:l,name:(f+' '+l).trim(),phone:r.phone||'',since:r.since||'',archived:!!r.archived,created:r.created||''}}
-  return{courseId:r.course_id,date:r.date,time:r.time,att:r.att||{},tix:r.tix||{},updated:r.updated,by:r.updated_by||'',sent:r.summary_sent_at||''};
+  return{courseId:r.course_id,date:r.date,time:r.time,att:r.att||{},tix:r.tix||{},updated:r.updated,by:r.updated_by||'',sent:r.summary_sent_at||'',submitted:r.submitted_at||'',subBy:r.submitted_by||''};
 }
 
 /* ---------- writes: one at a time per row, queued (and kept on the device) until the server confirms ---------- */
@@ -474,9 +475,9 @@ function vLesson(c){
     ${isAdmin?`<label class="field">שעה<input type="time" id="fTime" value="${esc(ui.time)}" step="300"></label>`:''}
     <span class="muted" style="padding-bottom:10px">יום ${dayOf(ui.date)}${ui.date===today()?' · היום':''}${S.sessions[sid]?' · יש נוכחות שמורה':' · שיעור חדש'}</span></div>
   ${hasDay(c)&&dayOf(ui.date)!==DAYS[c.day]?`<p class="note">החוג מתקיים בדרך כלל ביום ${DAYS[c.day]}, והתאריך שנבחר הוא יום ${dayOf(ui.date)}. <button class="btn ghost" data-act="goDay" style="margin-inline-start:8px">מעבר ליום ${DAYS[c.day]} האחרון</button></p>`:''}
-  ${!isAdmin?(L?`<p class="note" style="background:var(--panel);color:var(--ink)">🔒 <b>השיעור נעול</b>${S.sessions[sid]?' · הסיכום נשלח לאדמין':''}. אפשר לעיין, אבל לא לשנות. לתיקון פונים לאדמין.</p>`
-      :`<p class="note" style="background:var(--panel);color:var(--pool)">אפשר לסמן ולתקן עד ${fmtLock(la)}. אחרי זה השיעור ננעל והסיכום נשלח לאדמין.</p>`)
-    :(S.sessions[sid]&&S.sessions[sid].sent?'<p class="muted" style="margin:10px 0 0">✓ סיכום השיעור נשלח במייל</p>':S.sessions[sid]&&(c.notify||[]).length?`<p class="muted" style="margin:10px 0 0">סיכום השיעור יישלח במייל ${fmtLock(la)}</p>`:'')}
+  ${!isAdmin?(L?`<p class="note" style="background:var(--panel);color:var(--ink)">🔒 ${S.sessions[sid]&&S.sessions[sid].submitted?`<b>הדוח נשלח לאדמין</b> ב-${hhmm(S.sessions[sid].submitted)}${S.sessions[sid].subBy?(me&&S.sessions[sid].subBy.toLowerCase()===me.email.toLowerCase()?' על ידך':' על ידי '+esc(staffName(S.sessions[sid].subBy))):''}`:`<b>השיעור סגור לשינויים</b>${S.sessions[sid]?' · הדוח נשלח לאדמין':''}`}. אפשר לעיין בנוכחות, אך לא לשנות אותה. לתיקון יש לפנות לאדמין.</p>`
+      :`<p class="note" style="background:var(--panel);color:var(--pool)">בסיום השיעור לחצו <b>"שליחת הדוח לאדמין"</b>. אם הדוח לא יישלח, הוא יישלח אוטומטית ${fmtLock(la)}. לאחר שליחת הדוח לא ניתן לשנות את הנוכחות בשיעור.</p>`)
+    :(S.sessions[sid]&&S.sessions[sid].sent?`<p class="muted" style="margin:10px 0 0">✓ סיכום השיעור נשלח במייל${S.sessions[sid].submitted?` · נשלח על ידי ${esc(staffName(S.sessions[sid].subBy||''))} ב-${hhmm(S.sessions[sid].submitted)}`:''}</p>`:S.sessions[sid]&&S.sessions[sid].submitted?`<p class="muted" style="margin:10px 0 0">המדריך/ה שלח/ה את הדוח ב-${hhmm(S.sessions[sid].submitted)} · המייל בדרך</p>`:S.sessions[sid]&&(c.notify||[]).length?`<p class="muted" style="margin:10px 0 0">סיכום השיעור יישלח במייל ${fmtLock(la)}</p>`:'')}
   <div class="count"><span><b>${att}</b>נוכחים מתוך ${all.length}</span>${c.ticket?`<span><b>${tix}</b>צמידים הוצגו</span><span class="${miss?'w':''}"><b>${miss}</b>נוכחים בלי צמיד</span>`:''}</div>
   <div class="search"${L?' hidden':''}><input class="inp" id="fQ" type="search" placeholder="חיפוש, או שם משפחה ושם פרטי של משתתף/ת חדש/ה" value="${esc(ui.q)}" autocomplete="off">
     ${q&&!exact?`<button class="btn" data-act="addFromSearch">+ הוספת ״${esc(q)}״</button>`:''}</div>
@@ -489,10 +490,12 @@ function vLesson(c){
 function saveBar(sid,c){
   const k='sessions/'+sid,waiting=!!pend[k]||k in inflight,dirty=isDirty(sid);
   if(isLocked(c,ui.date,ui.time)&&!waiting){return dirty?`<div class="savebar wait" role="status"><span>השיעור ננעל לפני שהסימונים נשמרו. לתיקון פונים לאדמין.</span><button class="btn ghost" data-act="dropDraft">ניקוי הסימונים</button></div>`:''}
-  if(dirty){const s=curSession(sid);return`<div class="savebar dirty" role="status"><span>יש סימונים שלא נשמרו · ${nAtt(s)} נוכחים${c.ticket?`, ${nTix(s)} צמידים`:''}</span><button class="btn big" data-act="saveLesson">שמירה</button></div>`}
+  const sub=!isAdmin&&(dirty||S.sessions[sid])?'<button class="btn ghost" data-act="submitLesson">📨 שליחת הדוח לאדמין</button>':'';
+  if(dirty){const s=curSession(sid);return`<div class="savebar dirty" role="status"><span>יש סימונים שלא נשמרו · ${nAtt(s)} נוכחים${c.ticket?`, ${nTix(s)} צמידים`:''}</span><div class="bar" style="gap:8px"><button class="btn big" data-act="saveLesson">שמירה</button>${sub}</div></div>`}
   if(waiting)return`<div class="savebar wait" role="status"><span>${netDown?'⏳ נשמר בטלפון · יישלח לבד כשיחזור החיבור':'שומר…'}</span></div>`;
-  if(lastSaved&&lastSaved.sid===sid)return`<div class="savebar ok" role="status"><span>✓ נשמר ב-${pad(lastSaved.at.getHours())}:${pad(lastSaved.at.getMinutes())} · ${lastSaved.att} נוכחים${c.ticket?`, ${lastSaved.tix} צמידים`:''}</span><button class="btn ghost" data-act="saveLesson">שמירה</button></div>`;
-  if(S.sessions[sid])return`<div class="savebar ok" role="status"><span>✓ כל הסימונים שמורים</span><button class="btn ghost" data-act="saveLesson">שמירה</button></div>`;
+  const subP=sub.replace('btn ghost','btn');
+  if(lastSaved&&lastSaved.sid===sid)return`<div class="savebar ok" role="status"><span>✓ נשמר ב-${pad(lastSaved.at.getHours())}:${pad(lastSaved.at.getMinutes())} · ${lastSaved.att} נוכחים${c.ticket?`, ${lastSaved.tix} צמידים`:''}</span><div class="bar" style="gap:8px"><button class="btn ghost" data-act="saveLesson">שמירה</button>${subP}</div></div>`;
+  if(S.sessions[sid])return`<div class="savebar ok" role="status"><span>✓ כל הסימונים שמורים</span><div class="bar" style="gap:8px"><button class="btn ghost" data-act="saveLesson">שמירה</button>${subP}</div></div>`;
   return`<div class="savebar" role="status"><span class="muted">מסמנים נוכחות, ובסוף לוחצים "שמירה"</span><button class="btn" data-act="saveLesson">שמירה</button></div>`;
 }
 function vMembers(c){
@@ -628,10 +631,11 @@ const curSession=sid=>drafts[sid]||S.sessions[sid]||{att:{},tix:{}};
 function lockAt(c,date,time){const[y,mo,d]=date.split('-').map(Number),tm=/^\d{1,2}:\d{2}$/.test(time||'')?time:'00:00',[sh,sm]=tm.split(':').map(Number);
   let end=new Date(y,mo-1,d,sh,sm+60);if(c&&/^\d{1,2}:\d{2}$/.test(c.end||'')){const[eh,em]=c.end.split(':').map(Number),e=new Date(y,mo-1,d,eh,em);if(e>new Date(y,mo-1,d,sh,sm))end=e}
   return new Date(end.getTime()+2*3600e3)}
-const isLocked=(c,date,time)=>!isAdmin&&Date.now()>=lockAt(c,date,time).getTime();
+const isLocked=(c,date,time,cid=ui.course)=>{if(isAdmin)return false;const s=S.sessions[sessId(cid,date,time)];return!!(s&&s.submitted)||Date.now()>=lockAt(c,date,time).getTime()};
+const hhmm=iso=>{const t=new Date(iso);return isNaN(t)?'':pad(t.getHours())+':'+pad(t.getMinutes())};
 const fmtLock=t=>(ymd(t)===today()?'היום':'ב-'+shortDate(ymd(t)))+' בשעה '+pad(t.getHours())+':'+pad(t.getMinutes());
 function isDirty(sid){const d=drafts[sid];if(!d)return false;const o=S.sessions[sid]||{att:{},tix:{}};return!(sameMap(d.att,o.att)&&sameMap(d.tix,o.tix))}
-const dirtyIn=cid=>Object.keys(drafts).filter(k=>drafts[k].courseId===cid&&isDirty(k)&&!isLocked(S.courses[cid],drafts[k].date,drafts[k].time));
+const dirtyIn=cid=>Object.keys(drafts).filter(k=>drafts[k].courseId===cid&&isDirty(k)&&!isLocked(S.courses[cid],drafts[k].date,drafts[k].time,cid));
 function setMark(pid,f,force){
   if(isLocked(course(),ui.date,ui.time)){toast('השיעור נעול. לתיקון פונים לאדמין');render();return}
   const sid=sessId(ui.course,ui.date,ui.time),b=curSession(sid);
@@ -756,6 +760,21 @@ document.addEventListener('click',async e=>{
   else if(a==='delCourse'){const id=ui.editId,c=S.courses[id];if(!await ask('מחיקת חוג',`למחוק את ״${c.name}״ עם כל המשתתפים וכל היסטוריית הנוכחות שלו? אי אפשר לבטל.`,'מחיקת החוג'))return;dropCourseLocal(id);put('courses',id,null);toast('החוג נמחק');go('home')}
   else if(a==='delSession'){if(await ask('מחיקת שיעור',`למחוק את הנוכחות של ${heDate(ui.date)} בשעה ${ui.time}?`,'מחיקה'))put('sessions',sessId(ui.course,ui.date,ui.time),null)}
   else if(a==='saveLesson'){if(isLocked(course(),ui.date,ui.time)){toast('השיעור נעול. לתיקון פונים לאדמין');render();return}saveLesson(sessId(ui.course,ui.date,ui.time))}
+  else if(a==='submitLesson'){
+    const c=course(),sid=sessId(ui.course,ui.date,ui.time),k='sessions/'+sid;
+    if(isLocked(c,ui.date,ui.time)){toast('השיעור כבר סגור לשינויים');render();return}
+    if(!nAtt(curSession(sid))&&!nTix(curSession(sid))){toast('לא סומנה נוכחות בשיעור הזה');return}
+    if(!await ask('שליחת הדוח לאדמין',`הדוח של ${dayOf(ui.date)} ${shortDate(ui.date)} יישלח עכשיו לאדמין. לאחר השליחה לא ניתן יהיה לשנות את הנוכחות בשיעור הזה. לשלוח?`,'שליחה'))return;
+    if(isDirty(sid))saveLesson(sid);
+    t.disabled=true;setSync('שולח…');
+    for(let i=0;i<40&&(pend[k]||k in inflight);i++)await new Promise(r=>setTimeout(r,250));
+    if(pend[k]||k in inflight){toast(`אין חיבור כרגע. הנוכחות שמורה בטלפון; נסו לשלוח שוב כשיחזור החיבור (אחרת הדוח יישלח אוטומטית ${fmtLock(lockAt(c,ui.date,ui.time))}).`);render();return}
+    const{data,error}=await sb.rpc('submit_lesson',{p_session:sid});
+    if(error){toast('השליחה נכשלה: '+(offlineErr(error)?'אין חיבור. נסו שוב בעוד רגע.':error.message));render();return}
+    if(data==='sent'||data==='queued'){const s=S.sessions[sid];if(s)S.sessions[sid]={...s,submitted:new Date().toISOString(),subBy:me.email};lastSaved=null;
+      toast(data==='sent'?'✓ הדוח נשלח לאדמין':'✓ הדוח התקבל, ויישלח לאדמין בדקות הקרובות')}
+    else toast(data==='locked'?'השיעור כבר סגור לשינויים':data==='already_sent'?'הדוח כבר נשלח':data==='no_session'?'לא סומנה נוכחות בשיעור הזה':String(data));
+    setSync('נשמר ✓');render()}
   else if(a==='dropDraft'){delete drafts[sessId(ui.course,ui.date,ui.time)];saveDrafts();render()}
   else if(a==='sendSummary'){t.disabled=true;const{data,error}=await sb.rpc('send_lesson_summary',{p_session:sessId(ui.course,ui.date,ui.time),force:true});t.disabled=false;
     const msg={no_recipients:'לא הוגדרו מקבלי התראות בחוג הזה (עריכת החוג ← התראות במייל)',no_key:'שליחת המיילים עוד לא חוברה (ראו הוראות החיבור ל-Gmail)',not_allowed:'אין הרשאה',no_session:'השיעור עוד לא נשמר'};
