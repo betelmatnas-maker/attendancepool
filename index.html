@@ -109,6 +109,7 @@ main.wrap{padding-top:24px;padding-bottom:70px}
 .count b{font-family:Rubik,sans-serif;font-size:26px;font-weight:600;margin-inline-end:4px}
 .count .w b{color:var(--warn)}
 .search{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.search[hidden]{display:none}
 .search .inp{flex:1 1 240px}
 .roll{list-style:none;margin:10px 0 0;padding:0;border-top:2px solid var(--ink);background:var(--card)}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:10px 6px;border-bottom:1px solid var(--line)}
@@ -147,6 +148,11 @@ h2.sec{font-size:22px;margin:30px 0 10px}
 .bulkbar{position:sticky;bottom:12px;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--ink);color:var(--bg);border-radius:14px;padding:10px 14px;margin-top:14px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .bulkbar b{margin-inline-end:auto}.bulkbar .btn{min-height:40px}.bulkbar .btn.ghost{color:var(--bg);border-color:var(--bg)}.bulkbar .btn.danger{color:#ffb39c;border-color:#ffb39c}
 tr.picked td{background:var(--panel)}
+.savebar{position:sticky;bottom:10px;z-index:6;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:16px;padding:12px 16px;border-radius:14px;background:var(--card);border:2px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.18);font-weight:700}
+.savebar.ok{border-color:var(--pool);color:var(--pool)}
+.savebar.dirty{background:var(--rope);border-color:var(--rope);color:var(--ropeInk)}
+.savebar.dirty .btn{background:var(--deep);border-color:var(--deep);min-width:140px}
+.savebar.wait{border-color:var(--warn);color:var(--warn)}
 .login{max-width:420px;margin:10px auto 0;display:grid;gap:12px;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:22px}
 .login .err{color:var(--warn);font-weight:700;min-height:1.5em;margin:0}
 .atabs{display:flex;gap:4px;border-bottom:2px solid var(--line)}
@@ -205,14 +211,14 @@ const byLast=(a,b)=>(a.last||'').localeCompare(b.last||'','he')||(a.first||'').l
 const normName=s=>String(s||'').replace(/\s+/g,' ').trim();
 const fixPhone=p=>{p=String(p||'').trim();const d=p.replace(/[^\d+]/g,'');if(/^5\d{8}$/.test(d))return'0'+d;if(/^\+?9725\d{8}$/.test(d))return'0'+d.replace(/^\+?972/,'');if(/^\+?972[2-9]\d{7}$/.test(d))return'0'+d.replace(/^\+?972/,'');return p};
 function toRow(col,id,d){
-  if(col==='courses')return{id,name:d.name,day:d.day===''||d.day==null?null:Number(d.day),time:nz(d.time),ticket:!!d.ticket,created:nz(d.created),teachers:(d.teachers||[]).map(e=>String(e).toLowerCase()),notify_emails:(d.notify||[]).map(e=>String(e).toLowerCase())};
+  if(col==='courses')return{id,name:d.name,day:d.day===''||d.day==null?null:Number(d.day),time:nz(d.time),ticket:!!d.ticket,end_time:nz(d.end),created:nz(d.created),teachers:(d.teachers||[]).map(e=>String(e).toLowerCase()),notify_emails:(d.notify||[]).map(e=>String(e).toLowerCase())};
   if(col==='members')return{id,course_id:d.courseId,name:fullName(d),first_name:d.first||'',last_name:d.last||'',phone:d.phone||'',since:nz(d.since),archived:!!d.archived,created:nz(d.created)};
   return{id,course_id:d.courseId,date:d.date,time:d.time,att:d.att||{},tix:d.tix||{},updated:d.updated||new Date().toISOString(),updated_by:me?me.email:null};
 }
 function fromRow(col,r){
-  if(col==='courses')return{name:r.name,day:r.day==null?'':r.day,time:r.time||'',ticket:!!r.ticket,created:r.created||'',teachers:r.teachers||[],notify:r.notify_emails||[]};
+  if(col==='courses')return{name:r.name,day:r.day==null?'':r.day,time:r.time||'',end:r.end_time||'',ticket:!!r.ticket,created:r.created||'',teachers:r.teachers||[],notify:r.notify_emails||[]};
   if(col==='members'){let f=r.first_name||'',l=r.last_name||'';if(!f&&!l)[f,l]=splitName(r.name);return{courseId:r.course_id,first:f,last:l,name:(f+' '+l).trim(),phone:r.phone||'',since:r.since||'',archived:!!r.archived,created:r.created||''}}
-  return{courseId:r.course_id,date:r.date,time:r.time,att:r.att||{},tix:r.tix||{},updated:r.updated,by:r.updated_by||''};
+  return{courseId:r.course_id,date:r.date,time:r.time,att:r.att||{},tix:r.tix||{},updated:r.updated,by:r.updated_by||'',sent:r.summary_sent_at||''};
 }
 
 /* ---------- writes: one at a time per row, queued (and kept on the device) until the server confirms ---------- */
@@ -232,14 +238,14 @@ async function flush(k){
   while(pend[k]){const{data}=pend[k];delete pend[k];inflight[k]=data;
     try{await write(col,id,data);delete inflight[k];savePending()}
     catch(e){
-      if(offlineErr(e)){if(!pend[k])pend[k]={data};delete inflight[k];setSync('ממתין לחיבור…');await new Promise(r=>setTimeout(r,5000));continue}
+      if(offlineErr(e)){if(!pend[k])pend[k]={data};delete inflight[k];if(!netDown){netDown=true;render()}setSync('ממתין לחיבור…');await new Promise(r=>setTimeout(r,5000));continue}
       const ck=data&&data.courseId&&'courses/'+data.courseId;
       if(e.code==='23503'&&ck&&(pend[ck]||ck in inflight)){if(!pend[k])pend[k]={data};delete inflight[k];await new Promise(r=>setTimeout(r,1500));continue}
       delete inflight[k];savePending();
       toast(e.code==='42501'?'אין לך הרשאה לפעולה הזו':e.code==='23503'?'החוג נמחק בינתיים – הנתונים לא נשמרו':'השמירה נכשלה: '+(e.message||''));
       setSync('שגיאה בשמירה');busy[k]=0;await loadAll();render();return}
   }
-  busy[k]=0;if(!Object.keys(busy).some(x=>busy[x]))setSync('נשמר ✓');
+  busy[k]=0;netDown=false;if(!Object.keys(busy).some(x=>busy[x]))setSync('נשמר ✓');render();
 }
 
 /* ---------- data helpers ---------- */
@@ -254,16 +260,25 @@ const attendees=s=>Object.keys(s.att||{}).map(id=>S.members[id]?{id,...S.members
 const noTix=s=>Object.keys(s.att||{}).filter(p=>!(s.tix||{})[p]).length;
 const staffName=e=>{const s=staff.find(x=>x.email.toLowerCase()===String(e).toLowerCase());return s&&s.name?s.name:e};
 const teacherNames=c=>(c.teachers||[]).map(staffName).join(', ');
-const whenTxt=c=>(hasDay(c)?'יום '+DAYS[c.day]:'ללא יום קבוע')+(c.time?' · '+c.time:'');
+const whenTxt=c=>(hasDay(c)?'יום '+DAYS[c.day]:'ללא יום קבוע')+(c.time?' · \u2066'+c.time+(c.end?'–'+c.end:'')+'\u2069':'');
 const appUrl=()=>location.origin+location.pathname;
 
 /* ---------- routing (address bar #...) ---------- */
 function go(h){if(location.hash==='#'+h)route();else location.hash=h}
-function openCourse(id){ui.course=id;const c=S.courses[id];ui.date=isAdmin?defDate(c):today();ui.time=(c&&c.time)||nowTime();ui.q='';resetTemp()}
+function openCourse(id){ui.course=id;const c=S.courses[id];ui.date=defDate(c);ui.time=(c&&c.time)||nowTime();ui.q='';resetTemp()}
 function resetTemp(){ui.paste=[];ui.sel=new Set();ui.editMode=false;ui.edits={}}
-function route(){
+let curHash=location.hash;
+async function route(){
   const h=decodeURIComponent(location.hash.slice(1));
   if(/=/.test(h))return;                                 /* login links from e-mail – handled by Supabase */
+  if(mode==='db'&&ui.view==='course'&&ui.course&&location.hash!==curHash&&!location.hash.startsWith('#course/'+encodeURIComponent(ui.course))&&dirtyIn(ui.course).length){
+    const target=location.hash;history.replaceState(null,'',curHash||'#');
+    const ch=await leaveDialog(dirtyIn(ui.course).length);
+    if(ch==='stay')return;
+    if(ch==='save')saveAllIn(ui.course);else discardIn(ui.course);
+    history.pushState(null,'',target);
+  }
+  curHash=location.hash;
   const[v,id,tab]=h.split('/');
   if(v==='course'&&id){if(ui.course!==id)openCourse(id);const nt=tab==='members'?'members':'lesson';if(nt!==ui.ctab||ui.view!=='course')resetTemp();ui.view='course';ui.ctab=nt}
   else if(v==='new'&&isAdmin){if(ui.view!=='form'||ui.editId)ui.draft=null;ui.view='form';ui.editId=null;resetTemp()}
@@ -275,7 +290,8 @@ function route(){
   window.scrollTo(0,0);render();
 }
 window.addEventListener('hashchange',route);
-window.addEventListener('beforeunload',e=>{if(Object.keys(ui.edits).length||ui.paste.length){e.preventDefault();e.returnValue=''}});
+setInterval(()=>{if(mode==='db'&&ui.view==='course'&&ui.ctab==='lesson'&&!document.querySelector('#modal:not([hidden])'))render()},60000);
+window.addEventListener('beforeunload',e=>{if(Object.keys(ui.edits).length||ui.paste.length||(ui.course&&dirtyIn(ui.course).length)){e.preventDefault();e.returnValue=''}});
 
 /* ---------- render ---------- */
 function render(){
@@ -399,13 +415,15 @@ function vForm(){
     <p class="step">1. פרטי החוג</p>
     <label class="field">שם החוג *<input name="name" required value="${esc(c?c.name:'')}" placeholder="למשל: שחייה מתחילות"></label>
     <div class="two"><label class="field">יום פעילות *<select name="day" required><option value="">בחירה…</option>${DAYS.map((d,i)=>`<option value="${i}"${c&&hasDay(c)&&c.day===i?' selected':''}>יום ${d}</option>`).join('')}</select></label>
-    <label class="field">שעה<input name="time" type="time" value="${esc(c?c.time:'')}"></label></div>
+    <div class="two"><label class="field">שעת התחלה<input name="time" type="time" value="${esc(c?c.time:'')}"></label>
+    <label class="field">שעת סיום<input name="end" type="time" value="${esc(c?c.end||'':'')}"></label></div></div>
+    <p class="muted" style="margin:-6px 0 0">סיכום הנוכחות נשלח במייל שעתיים אחרי שעת הסיום.</p>
     <label class="chk"><input type="checkbox" name="ticket"${c&&c.ticket?' checked':''}> <span><b>בחוג הזה יש צמידים</b><br><span class="muted">המשתתפים מקבלים צמיד מהכרטיסן בכניסה לבריכה, והמדריך/ה מסמן/ת מי הציג/ה צמיד. בלי הסימון הזה, אפשרות הצמיד לא תוצג בחוג.</span></span></label>
     <p class="step">2. מדריך/ה</p>
     ${teachers.length?`<div class="picks">${teachers.map(s=>`<label class="pick"><input type="checkbox" name="tch" value="${esc(s.email.toLowerCase())}"${sel.includes(s.email.toLowerCase())?' checked':''}> ${esc(s.name||s.email)}${s.role==='admin'?' <span class="muted">(אדמין)</span>':''}</label>`).join('')}</div><p class="muted" style="margin:0">אפשר לסמן יותר ממדריך אחד, למשל מחליף/ה.</p>`
       :'<p class="muted" style="margin:0">עוד אין מדריכים. מוסיפים אותם בלשונית <a href="#staff">צוות</a>, ואחר כך משבצים כאן.</p>'}
     <p class="step">3. התראות במייל</p>
-    ${staff.some(s=>s.role==='admin')?`<p class="muted" style="margin:0">מי יקבל מיילים על החוג הזה: הודעה כשמדריך/ה מוסיף/ה משתתף/ת חדש/ה${c&&c.ticket||!c?', ודוח ערב על מי שנכח/ה בלי צמיד (בחוג עם צמידים)':''}.</p>
+    ${staff.some(s=>s.role==='admin')?`<p class="muted" style="margin:0">מי יקבל מיילים על החוג הזה: הודעה מיידית כשמדריך/ה מוסיף/ה משתתף/ת, וסיכום נוכחות שעתיים אחרי סוף כל שיעור.</p>
     <div class="picks">${staff.filter(s=>s.role==='admin').sort(byName).map(s=>`<label class="pick"><input type="checkbox" name="ntf" value="${esc(s.email.toLowerCase())}"${(c&&c.notify||[]).includes(s.email.toLowerCase())?' checked':''}> ${esc(s.name||s.email)}</label>`).join('')}</div>`:'<p class="muted" style="margin:0">אין עדיין אדמינים ברשימת הצוות.</p>'}
     <p class="step">4. ${c?'הוספת משתתפים':'רשימת משתתפים'}</p>
     ${ui.editId?`<p class="muted" style="margin:0">בחוג יש כבר ${membersOf(ui.editId).length} משתתפים. את הרשימה מנהלים בלשונית "משתתפים". כאן אפשר להוסיף עוד:</p>`:''}
@@ -421,7 +439,8 @@ function saveCourseForm(f){
   const teachers=[...f.querySelectorAll('[name=tch]:checked')].map(x=>x.value);
   const id=ui.editId||uid(),old=ui.editId?S.courses[id]:{created:today()};
   const notify=[...f.querySelectorAll('[name=ntf]:checked')].map(x=>x.value);
-  put('courses',id,{...old,name,day:Number(day),time:f.time.value,ticket:f.ticket.checked,teachers,notify});
+  if(f.end.value&&f.time.value&&f.end.value<=f.time.value){toast('שעת הסיום צריכה להיות אחרי שעת ההתחלה');return f.end.focus()}
+  put('courses',id,{...old,name,day:Number(day),time:f.time.value,end:f.end.value,ticket:f.ticket.checked,teachers,notify});
   const n=savePaste(id);ui.draft=null;
   toast(ui.editId?'השינויים נשמרו'+(n?` · נוספו ${n} משתתפים`:''):`החוג נוצר${n?` עם ${n} משתתפים`:''}${teachers.length?' ומופיע אצל '+teachers.map(staffName).join(', '):''}`);
   if(ui.editId)go('course/'+id);else{openCourse(id);go('home')}
@@ -439,7 +458,7 @@ function vCourse(c){
 }
 function vLesson(c){
   if(!ui.time)ui.time=c.time||nowTime();
-  const sid=sessId(ui.course,ui.date,ui.time),s=S.sessions[sid]||{att:{},tix:{}};
+  const sid=sessId(ui.course,ui.date,ui.time),s=curSession(sid),L=isLocked(c,ui.date,ui.time),la=lockAt(c,ui.date,ui.time);
   const all=membersOf(ui.course,true).filter(m=>!m.archived||s.att[m.id]||s.tix[m.id]);
   const q=ui.q.trim(),list=q?all.filter(m=>(m.name||'').includes(q)||dispName(m).includes(q)||(m.phone||'').includes(q)):all;
   const exact=q&&all.some(m=>normName(dispName(m))===normName(q)||normName(m.name)===normName(q));
@@ -447,23 +466,34 @@ function vLesson(c){
   const rows=list.map(m=>{const A=!!s.att[m.id],T=!!s.tix[m.id];
     const flag=c.ticket&&A&&!T?'<span class="flag">חסר צמיד</span>':c.ticket&&T&&!A?'<span class="flag">צמיד בלי נוכחות</span>':'';
     return`<li class="row${c.ticket?'':' noticket'}"><div class="nm"><b>${esc(dispName(m))}</b>${m.phone?`<small>${esc(m.phone)}</small> `:''}${flag}</div>
-    <button class="tg att" data-mark="att" data-id="${esc(m.id)}" aria-pressed="${A}" aria-label="נוכחות ${esc(m.name)}">${ICON.att}<span>נוכחות</span></button>
-    ${c.ticket?`<button class="tg tix" data-mark="tix" data-id="${esc(m.id)}" aria-pressed="${T}" aria-label="צמיד ${esc(m.name)}">${ICON.tix}<span>צמיד</span></button>`:''}</li>`}).join('');
+    <button class="tg att" data-mark="att" data-id="${esc(m.id)}" aria-pressed="${A}"${L?' disabled':''} aria-label="נוכחות ${esc(m.name)}">${ICON.att}<span>נוכחות</span></button>
+    ${c.ticket?`<button class="tg tix" data-mark="tix" data-id="${esc(m.id)}" aria-pressed="${T}"${L?' disabled':''} aria-label="צמיד ${esc(m.name)}">${ICON.tix}<span>צמיד</span></button>`:''}</li>`}).join('');
   const hist=sessionsOf(ui.course).sort(cmpSess).reverse().slice(0,12);
-  return`${isAdmin?`<div class="bar">
-    <label class="field">תאריך השיעור<input type="date" id="fDate" value="${esc(ui.date)}"></label>
-    <label class="field">שעה<input type="time" id="fTime" value="${esc(ui.time)}" step="300"></label>
-    <span class="muted" style="padding-bottom:10px">יום ${dayOf(ui.date)}${S.sessions[sid]?'':' · שיעור חדש'}</span></div>`
-    :`<div class="kpi" style="display:inline-block;padding:10px 16px"><span>השיעור של היום</span><b style="font-size:24px">יום ${dayOf(ui.date)} · ${esc(shortDate(ui.date))}${c.time?' · '+esc(c.time):''}</b></div>
-    ${hasDay(c)&&dayOf(ui.date)!==DAYS[c.day]?`<p class="note">החוג מתקיים בדרך כלל ביום ${DAYS[c.day]}. הנוכחות שמסומנת עכשיו תירשם לתאריך של היום.</p>`:''}`}
-  ${isAdmin&&hasDay(c)&&dayOf(ui.date)!==DAYS[c.day]?`<p class="note">החוג מתקיים בדרך כלל ביום ${DAYS[c.day]}, והתאריך שנבחר הוא יום ${dayOf(ui.date)}. <button class="btn ghost" data-act="goDay" style="margin-inline-start:8px">מעבר ליום ${DAYS[c.day]} האחרון</button></p>`:''}
+  return`<div class="bar">
+    <label class="field">תאריך השיעור<input type="date" id="fDate" value="${esc(ui.date)}"${isAdmin?'':` max="${today()}"`}></label>
+    ${isAdmin?`<label class="field">שעה<input type="time" id="fTime" value="${esc(ui.time)}" step="300"></label>`:''}
+    <span class="muted" style="padding-bottom:10px">יום ${dayOf(ui.date)}${ui.date===today()?' · היום':''}${S.sessions[sid]?' · יש נוכחות שמורה':' · שיעור חדש'}</span></div>
+  ${hasDay(c)&&dayOf(ui.date)!==DAYS[c.day]?`<p class="note">החוג מתקיים בדרך כלל ביום ${DAYS[c.day]}, והתאריך שנבחר הוא יום ${dayOf(ui.date)}. <button class="btn ghost" data-act="goDay" style="margin-inline-start:8px">מעבר ליום ${DAYS[c.day]} האחרון</button></p>`:''}
+  ${!isAdmin?(L?`<p class="note" style="background:var(--panel);color:var(--ink)">🔒 <b>השיעור נעול</b>${S.sessions[sid]?' · הסיכום נשלח לאדמין':''}. אפשר לעיין, אבל לא לשנות. לתיקון פונים לאדמין.</p>`
+      :`<p class="note" style="background:var(--panel);color:var(--pool)">אפשר לסמן ולתקן עד ${fmtLock(la)}. אחרי זה השיעור ננעל והסיכום נשלח לאדמין.</p>`)
+    :(S.sessions[sid]&&S.sessions[sid].sent?'<p class="muted" style="margin:10px 0 0">✓ סיכום השיעור נשלח במייל</p>':S.sessions[sid]&&(c.notify||[]).length?`<p class="muted" style="margin:10px 0 0">סיכום השיעור יישלח במייל ${fmtLock(la)}</p>`:'')}
   <div class="count"><span><b>${att}</b>נוכחים מתוך ${all.length}</span>${c.ticket?`<span><b>${tix}</b>צמידים הוצגו</span><span class="${miss?'w':''}"><b>${miss}</b>נוכחים בלי צמיד</span>`:''}</div>
-  <div class="search"><input class="inp" id="fQ" type="search" placeholder="חיפוש, או שם משפחה ושם פרטי של משתתף/ת חדש/ה" value="${esc(ui.q)}" autocomplete="off">
+  <div class="search"${L?' hidden':''}><input class="inp" id="fQ" type="search" placeholder="חיפוש, או שם משפחה ושם פרטי של משתתף/ת חדש/ה" value="${esc(ui.q)}" autocomplete="off">
     ${q&&!exact?`<button class="btn" data-act="addFromSearch">+ הוספת ״${esc(q)}״</button>`:''}</div>
   ${all.length?`<ul class="roll">${rows||'<li class="row"><span class="muted">אין תוצאות. אפשר להוסיף את השם כמשתתף/ת חדש/ה.</span></li>'}</ul>`:`<div class="empty" style="margin-top:12px"><h2>אין עדיין משתתפים בחוג</h2><p>כותבים שם בשדה למעלה ולוחצים Enter: המשתתף/ת יתווספו לחוג ויסומנו כנוכחים.</p></div>`}
-  ${isAdmin&&hist.length?`<h2 class="sec">שיעורים קודמים</h2><div class="hist">${hist.map(h=>`<button data-open="${esc(h.id)}" aria-current="${h.id===sid}"><b>${esc(heDate(h.date))} · ${esc(h.time)}</b><span>יום ${dayOf(h.date)} · ${nAtt(h)} נוכחים${c.ticket?` · ${nTix(h)} צמידים`:''}</span></button>`).join('')}</div>`:''}
-  ${S.sessions[sid]&&S.sessions[sid].by?`<p class="muted">עודכן לאחרונה על ידי ${esc(staffName(S.sessions[sid].by))}</p>`:''}
-  ${isAdmin&&S.sessions[sid]?`<p style="margin-top:14px"><button class="btn danger" data-act="delSession">מחיקת השיעור הזה</button></p>`:''}`;
+  ${hist.length?`<h2 class="sec">שיעורים קודמים</h2>${isAdmin?'':'<p class="muted" style="margin:-4px 0 10px">לחיצה על שיעור פותחת אותו לעיון. 🔒 = נעול לשינויים.</p>'}<div class="hist">${hist.map(h=>`<button data-open="${esc(h.id)}" aria-current="${h.id===sid}"><b>${!isAdmin&&isLocked(c,h.date,h.time)?'🔒 ':''}${esc(heDate(h.date))} · ${esc(h.time)}</b><span>יום ${dayOf(h.date)} · ${nAtt(h)} נוכחים${c.ticket?` · ${nTix(h)} צמידים`:''}</span></button>`).join('')}</div>`:''}
+  ${S.sessions[sid]&&S.sessions[sid].by?`<p class="muted">נשמר לאחרונה על ידי ${esc(staffName(S.sessions[sid].by))}${isAdmin&&S.sessions[sid].sent?' · סיכום נשלח במייל':''}</p>`:''}
+  ${isAdmin&&S.sessions[sid]?`<div class="bar" style="margin-top:14px">${(c.notify||[]).length?'<button class="btn ghost" data-act="sendSummary">שליחת סיכום השיעור במייל עכשיו</button>':''}<button class="btn danger" data-act="delSession">מחיקת השיעור הזה</button></div>`:''}
+  ${saveBar(sid,c)}`;
+}
+function saveBar(sid,c){
+  const k='sessions/'+sid,waiting=!!pend[k]||k in inflight,dirty=isDirty(sid);
+  if(isLocked(c,ui.date,ui.time)&&!waiting){return dirty?`<div class="savebar wait" role="status"><span>השיעור ננעל לפני שהסימונים נשמרו. לתיקון פונים לאדמין.</span><button class="btn ghost" data-act="dropDraft">ניקוי הסימונים</button></div>`:''}
+  if(dirty){const s=curSession(sid);return`<div class="savebar dirty" role="status"><span>יש סימונים שלא נשמרו · ${nAtt(s)} נוכחים${c.ticket?`, ${nTix(s)} צמידים`:''}</span><button class="btn big" data-act="saveLesson">שמירה</button></div>`}
+  if(waiting)return`<div class="savebar wait" role="status"><span>${netDown?'⏳ נשמר בטלפון · יישלח לבד כשיחזור החיבור':'שומר…'}</span></div>`;
+  if(lastSaved&&lastSaved.sid===sid)return`<div class="savebar ok" role="status"><span>✓ נשמר ב-${pad(lastSaved.at.getHours())}:${pad(lastSaved.at.getMinutes())} · ${lastSaved.att} נוכחים${c.ticket?`, ${lastSaved.tix} צמידים`:''}</span><button class="btn ghost" data-act="saveLesson">שמירה</button></div>`;
+  if(S.sessions[sid])return`<div class="savebar ok" role="status"><span>✓ כל הסימונים שמורים</span><button class="btn ghost" data-act="saveLesson">שמירה</button></div>`;
+  return`<div class="savebar" role="status"><span class="muted">מסמנים נוכחות, ובסוף לוחצים "שמירה"</span><button class="btn" data-act="saveLesson">שמירה</button></div>`;
 }
 function vMembers(c){
   const ms=membersOf(ui.course,true),ss=sessionsOf(ui.course);
@@ -514,8 +544,7 @@ function vStaff(){
   <div class="card"><h3>הצוות (${staff.length})</h3>${staff.length?`<table class="tbl stack"><thead><tr><th>שם</th><th>תפקיד</th><th>חוגים</th><th>מצב</th><th></th></tr></thead><tbody>${rows}</tbody></table>`:'<p class="muted">אין עדיין אנשי צוות.</p>'}
   <p class="muted">מדריך/ה רואה רק את החוגים ששובץ/ה אליהם. "הסרה" חוסמת מיד את הגישה.</p></div>
   <div class="card"><h3>התראות במייל</h3>
-  <p class="muted" style="margin-top:0">את מקבלי ההתראות קובעים <b>לכל חוג בנפרד</b>, בטופס החוג (עריכת החוג ← "התראות במייל").<br><b>משתתף חדש:</b> מייל מיידי בכל פעם שמדריך/ה מוסיף/ה משתתף/ת.<br><b>דוח צמידים יומי:</b> בכל ערב בשעה 21:00, רשימת מי שנכח/ה היום בלי צמיד, רק על החוגים של אותו נמען (נשלח רק אם יש מישהו ברשימה).<br>המיילים נשלחים מחשבון ה-Gmail שחובר (הגדרה חד-פעמית, ראו README).</p>
-  <button class="btn ghost" data-act="sendDaily">שליחת דוח צמידים של היום עכשיו (לבדיקה)</button></div>`;
+  <p class="muted" style="margin:0">את מקבלי ההתראות קובעים <b>לכל חוג בנפרד</b>, בטופס החוג (עריכת החוג ← "התראות במייל").<br><b>משתתף חדש:</b> מייל מיידי בכל פעם שמדריך/ה מוסיף/ה משתתף/ת.<br><b>סיכום שיעור:</b> שעתיים אחרי שעת הסיום של כל שיעור: מי נכח/ה (חדשים מסומנים), מי בלי צמיד, ומי לא הגיע/ה. אפשר לשלוח סיכום גם ידנית, מעמוד השיעור.<br>המיילים נשלחים מחשבון ה-Gmail שחובר (הגדרה חד-פעמית, ראו README).</p></div>`;
 }
 
 /* ---------- login screens ---------- */
@@ -589,12 +618,44 @@ function addMember(cid,p,mark){
   put('members',id,{courseId:cid,first,last,name:(first+' '+last).trim(),phone:fixPhone(p.phone),since:mark?ui.date:today(),created:today()});
   if(mark)setMark(id,'att',true);return id;
 }
+/* marks stay on the screen (a draft) until "שמירה" is pressed; drafts survive closing the app */
+let drafts={},lastSaved=null,netDown=false;
+try{drafts=JSON.parse(localStorage.getItem('att-drafts')||'{}');for(const k in drafts)if(!drafts[k]||!(drafts[k].at>Date.now()-14*864e5))delete drafts[k]}catch(e){drafts={}}
+const saveDrafts=()=>{try{localStorage.setItem('att-drafts',JSON.stringify(drafts))}catch(e){}};
+const sameMap=(a,b)=>{a=a||{};b=b||{};const ka=Object.keys(a);return ka.length===Object.keys(b).length&&ka.every(k=>b[k])};
+const curSession=sid=>drafts[sid]||S.sessions[sid]||{att:{},tix:{}};
+/* a lesson locks for instructors 2 hours after it ends (then the summary is e-mailed to the admin) */
+function lockAt(c,date,time){const[y,mo,d]=date.split('-').map(Number),tm=/^\d{1,2}:\d{2}$/.test(time||'')?time:'00:00',[sh,sm]=tm.split(':').map(Number);
+  let end=new Date(y,mo-1,d,sh,sm+60);if(c&&/^\d{1,2}:\d{2}$/.test(c.end||'')){const[eh,em]=c.end.split(':').map(Number),e=new Date(y,mo-1,d,eh,em);if(e>new Date(y,mo-1,d,sh,sm))end=e}
+  return new Date(end.getTime()+2*3600e3)}
+const isLocked=(c,date,time)=>!isAdmin&&Date.now()>=lockAt(c,date,time).getTime();
+const fmtLock=t=>(ymd(t)===today()?'היום':'ב-'+shortDate(ymd(t)))+' בשעה '+pad(t.getHours())+':'+pad(t.getMinutes());
+function isDirty(sid){const d=drafts[sid];if(!d)return false;const o=S.sessions[sid]||{att:{},tix:{}};return!(sameMap(d.att,o.att)&&sameMap(d.tix,o.tix))}
+const dirtyIn=cid=>Object.keys(drafts).filter(k=>drafts[k].courseId===cid&&isDirty(k)&&!isLocked(S.courses[cid],drafts[k].date,drafts[k].time));
 function setMark(pid,f,force){
-  const sid=sessId(ui.course,ui.date,ui.time),o=S.sessions[sid];
-  const s=o?{...o,att:{...o.att},tix:{...o.tix}}:{courseId:ui.course,date:ui.date,time:ui.time,att:{},tix:{}};
+  if(isLocked(course(),ui.date,ui.time)){toast('השיעור נעול. לתיקון פונים לאדמין');render();return}
+  const sid=sessId(ui.course,ui.date,ui.time),b=curSession(sid);
+  const s={courseId:ui.course,date:ui.date,time:ui.time,att:{...b.att},tix:{...b.tix}};
   const on=force!==undefined?force:!s[f][pid];if(on)s[f][pid]=1;else delete s[f][pid];
-  s.updated=new Date().toISOString();
-  put('sessions',sid,(nAtt(s)||nTix(s))?s:null);
+  s.at=Date.now();drafts[sid]=s;lastSaved=null;saveDrafts();render();
+}
+function saveLesson(sid){
+  const d=drafts[sid],o=S.sessions[sid];
+  if(d&&isDirty(sid)){
+    const s={...(o||{}),courseId:d.courseId,date:d.date,time:d.time,att:d.att,tix:d.tix,updated:new Date().toISOString()};
+    delete drafts[sid];saveDrafts();
+    if(nAtt(s)||nTix(s))put('sessions',sid,s);else if(o)put('sessions',sid,null);
+  }else{delete drafts[sid];saveDrafts()}
+  const s=curSession(sid);lastSaved={sid,at:new Date(),att:nAtt(s),tix:nTix(s)};render();
+}
+function saveAllIn(cid){dirtyIn(cid).forEach(saveLesson)}
+function discardIn(cid){Object.keys(drafts).forEach(k=>{if(drafts[k].courseId===cid)delete drafts[k]});saveDrafts()}
+function leaveDialog(n){
+  const m=$('#modal'),b=$('#mbox');m.hidden=false;
+  b.innerHTML=`<h2>יש סימונים שלא נשמרו</h2><p>${n>1?`ב-${n} שיעורים יש`:'יש'} סימוני נוכחות שעוד לא נשמרו. מה לעשות?</p>
+  <div class="acts"><button class="btn" type="button" data-choice="save">שמירה והמשך</button><button class="btn danger" type="button" data-choice="discard">יציאה בלי לשמור</button><button class="btn ghost" type="button" data-choice="stay">חזרה לסימון</button></div>`;
+  b.querySelector('[data-choice=save]').focus();
+  return new Promise(res=>{b.onclick=e=>{const c=e.target.closest('[data-choice]');if(!c)return;m.hidden=true;b.onclick=null;res(c.dataset.choice)}});
 }
 function dropCourseLocal(cid){for(const c of ['members','sessions'])for(const k in S[c])if(S[c][k].courseId===cid)delete S[c][k]}
 
@@ -670,9 +731,10 @@ document.addEventListener('click',async e=>{
   if(d.invite){const s=staff.find(x=>x.email===d.invite);if(s)showInvite(s);return}
   if(d.delstaff){if(await ask('הסרה מהצוות',`להסיר את ${d.delstaff}? הגישה לנתונים תיחסם מיד. הנתונים שהוזנו נשארים.`,'הסרה'))staffAct(()=>sb.from('staff').delete().eq('email',d.delstaff),'הוסר/ה מהצוות');return}
   if(d.mark){setMark(d.id,d.mark);return}
-  if(d.open&&isAdmin){const s=S.sessions[d.open];ui.date=s.date;ui.time=s.time;render();window.scrollTo({top:0,behavior:'smooth'});return}
+  if(d.open){const s=S.sessions[d.open];if(!s)return;lastSaved=null;ui.date=s.date;ui.time=s.time;render();window.scrollTo({top:0,behavior:'smooth'});return}
   if(d.prm!==undefined){ui.paste.splice(Number(d.prm),1);render();return}
   const a=d.act;if(!a)return;
+  if(a==='addFromSearch'&&isLocked(course(),ui.date,ui.time)){toast('השיעור נעול');return}
   if(a==='addFromSearch'){const[l,f]=splitName(ui.q);addMember(ui.course,{first:f,last:l},true);toast('נוסף/ה לחוג וסומן/ה כנוכח/ת');ui.q='';render();$('#fQ')&&$('#fQ').focus()}
   else if(a==='addMember'){const f=$('#nFirst').value,l=$('#nLast').value;if(!f.trim()&&!l.trim())return $('#nLast').focus();
     if(membersOf(ui.course,true).some(m=>normName(m.name)===normName(f+' '+l))&&!await ask('השם כבר קיים',`${normName(l+' '+f)} כבר ברשימה. להוסיף בכל זאת?`,'הוספה'))return;
@@ -693,13 +755,15 @@ document.addEventListener('click',async e=>{
     ids.forEach(id=>put('members',id,null));ui.sel=new Set();toast(`${ids.length} נמחקו`);render()}
   else if(a==='delCourse'){const id=ui.editId,c=S.courses[id];if(!await ask('מחיקת חוג',`למחוק את ״${c.name}״ עם כל המשתתפים וכל היסטוריית הנוכחות שלו? אי אפשר לבטל.`,'מחיקת החוג'))return;dropCourseLocal(id);put('courses',id,null);toast('החוג נמחק');go('home')}
   else if(a==='delSession'){if(await ask('מחיקת שיעור',`למחוק את הנוכחות של ${heDate(ui.date)} בשעה ${ui.time}?`,'מחיקה'))put('sessions',sessId(ui.course,ui.date,ui.time),null)}
+  else if(a==='saveLesson'){if(isLocked(course(),ui.date,ui.time)){toast('השיעור נעול. לתיקון פונים לאדמין');render();return}saveLesson(sessId(ui.course,ui.date,ui.time))}
+  else if(a==='dropDraft'){delete drafts[sessId(ui.course,ui.date,ui.time)];saveDrafts();render()}
+  else if(a==='sendSummary'){t.disabled=true;const{data,error}=await sb.rpc('send_lesson_summary',{p_session:sessId(ui.course,ui.date,ui.time),force:true});t.disabled=false;
+    const msg={no_recipients:'לא הוגדרו מקבלי התראות בחוג הזה (עריכת החוג ← התראות במייל)',no_key:'שליחת המיילים עוד לא חוברה (ראו הוראות החיבור ל-Gmail)',not_allowed:'אין הרשאה',no_session:'השיעור עוד לא נשמר'};
+    toast(error?'השליחה נכשלה: '+error.message:msg[data]||(String(data).startsWith('sent:')?'הסיכום נשלח במייל':String(data)))}
   else if(a==='goDay'){ui.date=defDate(course());ui.time=course().time||ui.time;render()}
   else if(a==='excel')excel(t);
   else if(a==='copy')copyTable();
   else if(a==='backup')backup();
-  else if(a==='sendDaily'){t.disabled=true;const{data,error}=await sb.rpc('send_daily_bracelet_report',{force:true});t.disabled=false;
-    const m={no_recipients:'עוד לא הוגדרו מקבלי התראות באף חוג עם צמידים (עריכת החוג ← התראות במייל)',no_key:'שליחת המיילים עוד לא חוברה (ראו הוראות החיבור ל-Gmail)',not_allowed:'אין הרשאה'};
-    toast(error?'השליחה נכשלה: '+error.message:m[data]||(String(data).startsWith('sent:')?(([,e,n])=>`נשלחו ${e} מיילים (${n} נוכחים בלי צמיד)`)(String(data).split(':')):String(data)))}
   else if(a==='install'&&installEvt){installEvt.prompt();const r=await installEvt.userChoice;installEvt=null;if(r&&r.outcome==='accepted'){try{localStorage.setItem('att-installed','1')}catch(_){}}render()}
   else if(a==='hintOff'){try{localStorage.setItem('att-hint-off','1')}catch(_){}render()}
   else if(a==='recheck')enter(me);
@@ -718,7 +782,7 @@ document.addEventListener('input',e=>{const t=e.target;
   if(t.dataset.be){const id=t.dataset.id;(ui.edits[id]=ui.edits[id]||{})[t.dataset.be]=t.value;const c=$('#edCount');if(c)c.textContent=Object.keys(ui.edits).length+' שינויים לא שמורים';return}
   if(t.closest('#courseForm'))saveDraft();
 });
-function saveDraft(){const f=$('#courseForm');if(!f)return;ui.draft={name:f.name.value,day:f.day.value===''?'':Number(f.day.value),time:f.time.value,ticket:f.ticket.checked,teachers:[...f.querySelectorAll('[name=tch]:checked')].map(x=>x.value),notify:[...f.querySelectorAll('[name=ntf]:checked')].map(x=>x.value)}}
+function saveDraft(){const f=$('#courseForm');if(!f)return;ui.draft={name:f.name.value,day:f.day.value===''?'':Number(f.day.value),time:f.time.value,end:f.end.value,ticket:f.ticket.checked,teachers:[...f.querySelectorAll('[name=tch]:checked')].map(x=>x.value),notify:[...f.querySelectorAll('[name=ntf]:checked')].map(x=>x.value)}}
 document.addEventListener('paste',e=>{const t=e.target;if(!t.dataset||t.dataset.pe===undefined)return;
   const txt=(e.clipboardData||window.clipboardData).getData('text');if(!/[\t\n]/.test(txt.trim()))return;
   e.preventDefault();const rows=parsePaste(txt);if(!rows.length)return;
@@ -737,8 +801,10 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.closest&&t.closest('#courseForm')&&!t.dataset.pe)saveDraft();
   if(t.id==='selAll'){const ms=membersOf(ui.course,true);ui.sel=t.checked?new Set(ms.map(m=>m.id)):new Set();render();return}
   if(t.dataset.sel){t.checked?ui.sel.add(t.dataset.sel):ui.sel.delete(t.dataset.sel);render();return}
-  if(t.id==='fDate'&&t.value&&isAdmin){ui.date=t.value;render()}
-  else if(t.id==='fTime'&&t.value&&isAdmin){ui.time=t.value;render()}
+  if((t.id==='fDate'||t.id==='fTime')&&t.value&&(isAdmin||t.id==='fDate')){const sid=sessId(ui.course,ui.date,ui.time),v=t.value,isD=t.id==='fDate';
+    if(isD&&!isAdmin&&v>today()){toast('אי אפשר לבחור תאריך עתידי');t.value=ui.date;return}
+    const go=()=>{if(isD)ui.date=v;else ui.time=v;lastSaved=null;render()};
+    if(isDirty(sid)){leaveDialog(1).then(ch=>{if(ch==='stay'){render();return}if(ch==='save')saveLesson(sid);else{delete drafts[sid];saveDrafts()}go()})}else go()}
   else if(t.id==='rCourse'){ui.rCourse=t.value;render()}
   else if(t.id==='rFrom'){ui.rFrom=t.value;render()}
   else if(t.id==='rTo'){ui.rTo=t.value;render()}
@@ -815,8 +881,8 @@ async function start(){
   if(mode==='recover'||recovering&&session){me=session&&session.user;mode='recover';render();return}
   if(session)enter(session.user);else{mode='login';setSync('לא מחובר');render()}
 }
-$('#logout').addEventListener('click',async()=>{if(Object.keys(pend).length||Object.keys(inflight).length){toast('יש סימונים שעוד לא נשלחו – חכו לחיבור');return}await sb.auth.signOut();try{localStorage.removeItem('att-cache')}catch(e){}location.hash='';location.reload()});
-document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&mode==='db'){if(!isAdmin&&ui.date!==today()){ui.date=today()}await loadAll();if(isAdmin)await loadStaff();render()}});
+$('#logout').addEventListener('click',async()=>{if(ui.course&&dirtyIn(ui.course).length){toast('יש סימונים שלא נשמרו – לוחצים "שמירה" לפני היציאה');return}if(Object.keys(pend).length||Object.keys(inflight).length){toast('יש סימונים שעוד לא נשלחו – חכו לחיבור');return}await sb.auth.signOut();try{localStorage.removeItem('att-cache')}catch(e){}location.hash='';location.reload()});
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&mode==='db'){await loadAll();if(isAdmin)await loadStaff();render()}});
 start();
 }
 </script>
