@@ -100,7 +100,8 @@ main.wrap{padding-top:24px;padding-bottom:70px}
 .badge{font-size:13px;font-weight:700;border-radius:99px;padding:1px 10px;background:var(--panel);color:var(--pool)}
 .badge.t{background:var(--rope);color:var(--ropeInk)}
 .badge.today{background:var(--pool);color:#fff}
-.daylbl{grid-column:1/-1;font-family:Rubik,sans-serif;font-size:16px;color:var(--mut);margin:8px 0 -4px}
+.daylbl{grid-column:1/-1;font-family:Rubik,sans-serif;font-size:20px;color:var(--ink);margin:14px 0 0;padding-bottom:6px;border-bottom:2px solid var(--line)}
+.daylbl:first-child{margin-top:0}
 /* course page */
 .ctabs{display:flex;gap:4px;border-bottom:2px solid var(--line);margin-bottom:18px}
 .ctabs a{padding:10px 18px;min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--mut);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-2px}
@@ -197,7 +198,15 @@ const ICON={att:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 /* ---------- state ---------- */
 const S={courses:{},members:{},sessions:{}};
 const ui={view:'home',course:null,ctab:'lesson',editId:null,paste:[],sel:new Set(),editMode:false,edits:{},draft:null,date:today(),time:'',q:'',rCourse:'all',rFrom:'',rTo:'',auth:'in',authEmail:''};
-let sb=null,me=null,isAdmin=false,mode='loading';
+let sb=null,me=null,isAdmin=false,isSuper=false,myRole='',mode='loading';
+const ROLE={super:'מנהל/ת ראשי/ת',admin:'אדמין אגף',teacher:'מדריך/ה'};
+const lc=s=>String(s||'').toLowerCase();
+const staffRow=e=>staff.find(x=>lc(x.email)===lc(e));
+const deptOf=e=>{const s=staffRow(e);return s?(s.dept||s.name||s.email):e};
+const courseDept=c=>(c.owners||[]).map(deptOf).join(', ');
+const myTeachers=()=>staff.filter(s=>s.role==='teacher'&&(isSuper||(s.managers||[]).map(lc).includes(lc(me&&me.email))));
+const adminsList=()=>staff.filter(s=>s.role==='admin'||s.role==='super');
+const myDept=()=>{const s=staffRow(me&&me.email);return s&&s.dept||''};
 let staff=[],staffStat={},subscribed=false;
 
 function setSync(t){$('#sync').textContent=t}
@@ -212,12 +221,12 @@ const byLast=(a,b)=>(a.last||'').localeCompare(b.last||'','he')||(a.first||'').l
 const normName=s=>String(s||'').replace(/\s+/g,' ').trim();
 const fixPhone=p=>{p=String(p||'').trim();const d=p.replace(/[^\d+]/g,'');if(/^5\d{8}$/.test(d))return'0'+d;if(/^\+?9725\d{8}$/.test(d))return'0'+d.replace(/^\+?972/,'');if(/^\+?972[2-9]\d{7}$/.test(d))return'0'+d.replace(/^\+?972/,'');return p};
 function toRow(col,id,d){
-  if(col==='courses')return{id,name:d.name,day:d.day===''||d.day==null?null:Number(d.day),time:nz(d.time),ticket:!!d.ticket,end_time:nz(d.end),created:nz(d.created),teachers:(d.teachers||[]).map(e=>String(e).toLowerCase()),notify_emails:(d.notify||[]).map(e=>String(e).toLowerCase())};
+  if(col==='courses')return{id,name:d.name,day:d.day===''||d.day==null?null:Number(d.day),time:nz(d.time),ticket:!!d.ticket,end_time:nz(d.end),created:nz(d.created),teachers:(d.teachers||[]).map(e=>String(e).toLowerCase()),owners:(d.owners||[]).map(lc),notify_emails:(d.notify||[]).map(e=>String(e).toLowerCase())};
   if(col==='members')return{id,course_id:d.courseId,name:fullName(d),first_name:d.first||'',last_name:d.last||'',phone:d.phone||'',since:nz(d.since),archived:!!d.archived,created:nz(d.created)};
   return{id,course_id:d.courseId,date:d.date,time:d.time,att:d.att||{},tix:d.tix||{},updated:d.updated||new Date().toISOString(),updated_by:me?me.email:null};
 }
 function fromRow(col,r){
-  if(col==='courses')return{name:r.name,day:r.day==null?'':r.day,time:r.time||'',end:r.end_time||'',ticket:!!r.ticket,created:r.created||'',teachers:r.teachers||[],notify:r.notify_emails||[]};
+  if(col==='courses')return{name:r.name,day:r.day==null?'':r.day,time:r.time||'',end:r.end_time||'',ticket:!!r.ticket,created:r.created||'',teachers:r.teachers||[],owners:r.owners||[],notify:r.notify_emails||[]};
   if(col==='members'){let f=r.first_name||'',l=r.last_name||'';if(!f&&!l)[f,l]=splitName(r.name);return{courseId:r.course_id,first:f,last:l,name:(f+' '+l).trim(),phone:r.phone||'',since:r.since||'',archived:!!r.archived,created:r.created||''}}
   return{courseId:r.course_id,date:r.date,time:r.time,att:r.att||{},tix:r.tix||{},updated:r.updated,by:r.updated_by||'',sent:r.summary_sent_at||'',submitted:r.submitted_at||'',subBy:r.submitted_by||''};
 }
@@ -321,6 +330,7 @@ function courseCard(c){
     <div class="badges">${isToday?'<span class="badge today">היום</span>':''}${c.ticket?'<span class="badge t">עם צמידים</span>':''}</div>
     <h3>${esc(c.name)}</h3>
     <div class="when">${esc(whenTxt(c))}</div>
+    ${isSuper?((c.owners||[]).length?'':'<div class="warnline">⚠ לא שויך לאגף</div>'):''}
     ${isAdmin?((c.teachers||[]).length?`<div class="meta">מדריך/ה: <b>${esc(teacherNames(c))}</b></div>`:'<div class="warnline">⚠ לא שובץ מדריך</div>'):''}
     <div class="meta">${ms} משתתפים${isAdmin?' · '+(last?`שיעור אחרון ${esc(shortDate(last.date))} (${nAtt(last)} נוכחים)`:'עוד לא התקיים שיעור'):''}</div>
     <div class="go">${isToday||!isAdmin?'לסימון נוכחות ←':'לפתיחת החוג ←'}</div></a>`;
@@ -329,11 +339,13 @@ function vHome(){
   const cs=coursesSorted();
   if(isAdmin){
     const wk=weekStart(),ssW=sessionsOf('all').filter(s=>s.date>=wk),noT=cs.filter(c=>!(c.teachers||[]).length).length;
-    return`${installCard()}<div class="head"><div><h2>לוח בקרה</h2><p>כל החוגים, המדריכים והנוכחות במקום אחד.</p></div><a class="btn big" href="#new">+ חוג חדש</a></div>
-    <div class="kpis"><div class="kpi"><b>${cs.length}</b><span>חוגים</span></div><div class="kpi"><b>${staff.filter(s=>s.role==='teacher').length}</b><span>מדריכים</span></div>
+    const groups={};cs.forEach(c=>{const k=isSuper?(courseDept(c)||'ללא אגף'):'';(groups[k]=groups[k]||[]).push(c)});
+    const gkeys=Object.keys(groups).sort((a,b)=>(a==='ללא אגף')-(b==='ללא אגף')||a.localeCompare(b,'he'));
+    return`${installCard()}<div class="head"><div><h2>${isSuper?'לוח בקרה – כל האגפים':'לוח בקרה'+(myDept()?' – אגף '+esc(myDept()):'')}</h2><p>${isSuper?'כל החוגים של כל האגפים, לפי אגף.':'החוגים, המדריכים והנוכחות של האגף שלך.'}</p></div><a class="btn big" href="#new">+ חוג חדש</a></div>
+    <div class="kpis"><div class="kpi"><b>${cs.length}</b><span>חוגים</span></div><div class="kpi"><b>${myTeachers().length}</b><span>מדריכים</span></div>
     <div class="kpi"><b>${Object.values(S.members).filter(m=>!m.archived).length}</b><span>משתתפים</span></div><div class="kpi"><b>${ssW.reduce((n,s)=>n+nAtt(s),0)}</b><span>נוכחויות השבוע (${ssW.length} שיעורים)</span></div>
     ${noT?`<div class="kpi w"><b>${noT}</b><span>חוגים בלי מדריך</span></div>`:''}</div>
-    ${cs.length?`<div class="cards">${cs.map(courseCard).join('')}</div>`:`<div class="empty"><h2>עוד אין חוגים</h2><p>מתחילים ביצירת חוג: שם, יום, מדריך/ה ורשימת משתתפים.<br>${staff.filter(s=>s.role==='teacher').length?'':'כדאי קודם להוסיף את המדריכים בלשונית <a href="#staff">צוות</a>.'}</p><a class="btn big" href="#new">+ חוג חדש</a></div>`}
+    ${cs.length?`<div class="cards">${gkeys.map(k=>(isSuper?`<h3 class="daylbl">${esc(k)}</h3>`:'')+groups[k].map(courseCard).join('')).join('')}</div>`:`<div class="empty"><h2>עוד אין חוגים</h2><p>מתחילים ביצירת חוג: שם, יום, מדריך/ה ורשימת משתתפים.<br>${myTeachers().length?'':'כדאי קודם להוסיף את המדריכים בלשונית <a href="#staff">צוות</a>.'}</p><a class="btn big" href="#new">+ חוג חדש</a></div>`}
     ${localCard()}`;
   }
   return`${installCard()}<div class="head"><div><h2>החוגים שלי</h2><p>בוחרים חוג כדי לסמן נוכחות.</p></div></div>
@@ -409,7 +421,8 @@ function installCard(){
 /* ---------- course form (admin): new / edit ---------- */
 function vForm(){
   const c0=ui.editId?S.courses[ui.editId]:null,d=ui.draft,c=d?{...(c0||{}),...d}:c0,sel=c?(c.teachers||[]):[];
-  const teachers=staff.slice().sort((a,b)=>(a.role==='admin')-(b.role==='admin')||byName(a,b));
+  const owner=(c&&c.owners||[])[0]||'';
+  const teachers=(isSuper?staff.slice():myTeachers().concat(staffRow(me.email)?[staffRow(me.email)]:[])).sort((a,b)=>(a.role!=='teacher')-(b.role!=='teacher')||byName(a,b));
   return`<a class="back" href="${ui.editId?'#course/'+encodeURIComponent(ui.editId):'#home'}">→ חזרה</a>
   <div class="head"><h2>${ui.editId?'עריכת חוג':'חוג חדש'}</h2></div>
   <form class="form card" id="courseForm" style="margin-top:0">
@@ -420,12 +433,14 @@ function vForm(){
     <label class="field">שעת סיום<input name="end" type="time" value="${esc(c?c.end||'':'')}"></label></div></div>
     <p class="muted" style="margin:-6px 0 0">סיכום הנוכחות נשלח במייל שעתיים אחרי שעת הסיום.</p>
     <label class="chk"><input type="checkbox" name="ticket"${c&&c.ticket?' checked':''}> <span><b>בחוג הזה יש צמידים</b><br><span class="muted">המשתתפים מקבלים צמיד מהכרטיסן בכניסה לבריכה, והמדריך/ה מסמן/ת מי הציג/ה צמיד. בלי הסימון הזה, אפשרות הצמיד לא תוצג בחוג.</span></span></label>
+    ${isSuper?`<label class="field">אגף *<select name="owner"><option value="">ללא אגף (רק מנהלים ראשיים רואים)</option>${staff.filter(s=>s.role==='admin').sort((a,b)=>(a.dept||a.name||'').localeCompare(b.dept||b.name||'','he')).map(s=>`<option value="${esc(lc(s.email))}"${lc(owner)===lc(s.email)?' selected':''}>${esc(s.dept||'אגף')} – ${esc(s.name||s.email)}</option>`).join('')}</select></label>
+    <p class="muted" style="margin:-6px 0 0">החוג יופיע אצל אדמין האגף שנבחר. אדמינים של אגפים מוסיפים בלשונית "צוות".</p>`:''}
     <p class="step">2. מדריך/ה</p>
-    ${teachers.length?`<div class="picks">${teachers.map(s=>`<label class="pick"><input type="checkbox" name="tch" value="${esc(s.email.toLowerCase())}"${sel.includes(s.email.toLowerCase())?' checked':''}> ${esc(s.name||s.email)}${s.role==='admin'?' <span class="muted">(אדמין)</span>':''}</label>`).join('')}</div><p class="muted" style="margin:0">אפשר לסמן יותר ממדריך אחד, למשל מחליף/ה.</p>`
+    ${teachers.length?`<div class="picks">${teachers.map(s=>`<label class="pick"><input type="checkbox" name="tch" value="${esc(s.email.toLowerCase())}"${sel.includes(s.email.toLowerCase())?' checked':''}> ${esc(s.name||s.email)}${s.role!=='teacher'?` <span class="muted">(${ROLE[s.role]})</span>`:''}</label>`).join('')}</div><p class="muted" style="margin:0">אפשר לסמן יותר ממדריך אחד, למשל מחליף/ה.</p>`
       :'<p class="muted" style="margin:0">עוד אין מדריכים. מוסיפים אותם בלשונית <a href="#staff">צוות</a>, ואחר כך משבצים כאן.</p>'}
     <p class="step">3. התראות במייל</p>
-    ${staff.some(s=>s.role==='admin')?`<p class="muted" style="margin:0">מי יקבל מיילים על החוג הזה: הודעה מיידית כשמדריך/ה מוסיף/ה משתתף/ת, וסיכום נוכחות שעתיים אחרי סוף כל שיעור.</p>
-    <div class="picks">${staff.filter(s=>s.role==='admin').sort(byName).map(s=>`<label class="pick"><input type="checkbox" name="ntf" value="${esc(s.email.toLowerCase())}"${(c&&c.notify||[]).includes(s.email.toLowerCase())?' checked':''}> ${esc(s.name||s.email)}</label>`).join('')}</div>`:'<p class="muted" style="margin:0">אין עדיין אדמינים ברשימת הצוות.</p>'}
+    ${adminsList().length?`<p class="muted" style="margin:0">מי יקבל מיילים על החוג הזה: הודעה מיידית כשמדריך/ה מוסיף/ה משתתף/ת, וסיכום נוכחות שעתיים אחרי סוף כל שיעור.</p>
+    <div class="picks">${adminsList().sort(byName).map(s=>`<label class="pick"><input type="checkbox" name="ntf" value="${esc(s.email.toLowerCase())}"${(c&&c.notify||[]).includes(s.email.toLowerCase())?' checked':''}> ${esc(s.name||s.email)}</label>`).join('')}</div>`:'<p class="muted" style="margin:0">אין עדיין אדמינים ברשימת הצוות.</p>'}
     <p class="step">4. ${c?'הוספת משתתפים':'רשימת משתתפים'}</p>
     ${ui.editId?`<p class="muted" style="margin:0">בחוג יש כבר ${membersOf(ui.editId).length} משתתפים. את הרשימה מנהלים בלשונית "משתתפים". כאן אפשר להוסיף עוד:</p>`:''}
     ${pasteBox(ui.editId,false)}
@@ -441,7 +456,8 @@ function saveCourseForm(f){
   const id=ui.editId||uid(),old=ui.editId?S.courses[id]:{created:today()};
   const notify=[...f.querySelectorAll('[name=ntf]:checked')].map(x=>x.value);
   if(f.end.value&&f.time.value&&f.end.value<=f.time.value){toast('שעת הסיום צריכה להיות אחרי שעת ההתחלה');return f.end.focus()}
-  put('courses',id,{...old,name,day:Number(day),time:f.time.value,end:f.end.value,ticket:f.ticket.checked,teachers,notify});
+  const owners=isSuper?(f.owner&&f.owner.value?[f.owner.value]:[]):((old.owners||[]).map(lc).includes(lc(me.email))?old.owners:[...(old.owners||[]),lc(me.email)]);
+  put('courses',id,{...old,name,day:Number(day),time:f.time.value,end:f.end.value,ticket:f.ticket.checked,teachers,notify,owners});
   const n=savePaste(id);ui.draft=null;
   toast(ui.editId?'השינויים נשמרו'+(n?` · נוספו ${n} משתתפים`:''):`החוג נוצר${n?` עם ${n} משתתפים`:''}${teachers.length?' ומופיע אצל '+teachers.map(staffName).join(', '):''}`);
   if(ui.editId)go('course/'+id);else{openCourse(id);go('home')}
@@ -451,7 +467,7 @@ function saveCourseForm(f){
 function vCourse(c){
   const id=encodeURIComponent(ui.course);
   return`<a class="back" href="#home">→ ${isAdmin?'כל החוגים':'החוגים שלי'}</a>
-  <div class="head"><div><h2>${esc(c.name)}</h2><p>${esc(whenTxt(c))}${isAdmin?' · '+((c.teachers||[]).length?'מדריך/ה: '+esc(teacherNames(c)):'<b style="color:var(--warn)">לא שובץ מדריך</b>'):''} · ${membersOf(ui.course).length} משתתפים</p></div>
+  <div class="head"><div><h2>${esc(c.name)}</h2><p>${esc(whenTxt(c))}${isSuper?' · '+((c.owners||[]).length?'אגף: '+esc(courseDept(c)):'<b style="color:var(--warn)">לא שויך לאגף</b>'):''}${isAdmin?' · '+((c.teachers||[]).length?'מדריך/ה: '+esc(teacherNames(c)):'<b style="color:var(--warn)">לא שובץ מדריך</b>'):''} · ${membersOf(ui.course).length} משתתפים</p></div>
   ${isAdmin?`<a class="btn ghost" href="#edit/${id}">עריכת החוג</a>`:''}</div>
   ${isAdmin?`<p class="muted" style="margin:-10px 0 14px">התראות במייל: ${(c.notify||[]).length?esc((c.notify||[]).map(staffName).join(', ')):'לא מוגדרות (אפשר להגדיר ב"עריכת החוג")'}</p>`:''}
   <nav class="ctabs"><a href="#course/${id}"${ui.ctab==='lesson'?' aria-current="page"':''}>סימון נוכחות</a><a href="#course/${id}/members"${ui.ctab==='members'?' aria-current="page"':''}>משתתפים</a></nav>
@@ -529,25 +545,29 @@ function vMembers(c){
 /* ---------- staff (admin) ---------- */
 function inviteText(s){return`שלום${s.name?' '+s.name:''},\nהוזמנת לאפליקציית הנוכחות בחוגים.\n1. נכנסים לכתובת: ${appUrl()}\n2. לוחצים "הרשמה" ונרשמים עם האימייל: ${s.email}\n3. מאשרים את המייל שיגיע (כדאי לבדוק גם בספאם), ונכנסים.\n4. כדי שיהיה אייקון בטלפון: באייפון (ספארי) לוחצים על כפתור השיתוף ← "הוספה למסך הבית". באנדרואיד (כרום) לוחצים על ⋮ ← "הוספה למסך הבית".`}
 function vStaff(){
-  const rows=staff.slice().sort(byName).map(s=>{const st=staffStat[s.email.toLowerCase()],self=me&&s.email.toLowerCase()===me.email.toLowerCase();
+  const mine=lc(me.email),ord={super:0,admin:1,teacher:2};
+  const list=(isSuper?staff.slice():staff.filter(s=>s.role==='teacher'&&(s.managers||[]).map(lc).includes(mine))).sort((a,b)=>ord[a.role]-ord[b.role]||byName(a,b));
+  const rows=list.map(s=>{const st=staffStat[lc(s.email)],self=lc(s.email)===mine;
     const status=!st||!st.registered?'ממתין/ה להרשמה':!st.confirmed?'נרשם/ה, עוד לא אישר/ה מייל':'פעיל/ה';
-    const mine=coursesSorted().filter(c=>(c.teachers||[]).includes(s.email.toLowerCase()));
+    const cs=coursesSorted().filter(c=>s.role==='admin'?(c.owners||[]).map(lc).includes(lc(s.email)):(c.teachers||[]).map(lc).includes(lc(s.email)));
+    const deptCell=s.role==='admin'?(isSuper?`<input class="inp" data-dept="${esc(s.email)}" value="${esc(s.dept||'')}" placeholder="שם האגף">`:esc(s.dept||'')):s.role==='teacher'?esc((s.managers||[]).map(deptOf).join(', ')||'–'):'<span class="muted">כל האגפים</span>';
     return`<tr><td><b>${esc(s.name||'')}</b>${self?' <span class="muted">(את/ה)</span>':''}<br><span dir="ltr" class="muted">${esc(s.email)}</span></td>
-    <td><select class="inp" data-role="${esc(s.email)}" ${self?'disabled title="אי אפשר לשנות את התפקיד של עצמך"':''}><option value="teacher"${s.role==='teacher'?' selected':''}>מדריך/ה</option><option value="admin"${s.role==='admin'?' selected':''}>אדמין</option></select></td>
-    <td>${mine.length?mine.map(c=>`<a href="#course/${encodeURIComponent(c.id)}">${esc(c.name)}</a>`).join(', '):'<span class="muted">–</span>'}</td><td>${status}</td>
-
-    <td><div class="bar" style="gap:6px">${!st||!st.registered?`<button class="btn ghost" data-invite="${esc(s.email)}">העתקת הזמנה</button>`:''}${self?'':`<button class="btn danger" data-delstaff="${esc(s.email)}">הסרה</button>`}</div></td></tr>`}).join('');
-  return`<div class="head"><div><h2>צוות</h2><p>מוסיפים מדריכים, ואחר כך משבצים אותם לחוגים בטופס החוג.</p></div></div>
-  <div class="card" style="margin-top:0"><h3>הוספת מדריך/ה</h3>
+    <td>${isSuper?`<select class="inp" data-role="${esc(s.email)}" ${self?'disabled title="אי אפשר לשנות את התפקיד של עצמך"':''}>${['super','admin','teacher'].map(r=>`<option value="${r}"${s.role===r?' selected':''}>${ROLE[r]}</option>`).join('')}</select>`:ROLE[s.role]}</td>
+    ${isSuper?`<td>${deptCell}</td>`:''}
+    <td>${cs.length?cs.map(c=>`<a href="#course/${encodeURIComponent(c.id)}">${esc(c.name)}</a>`).join(', '):'<span class="muted">–</span>'}</td><td>${status}</td>
+    <td><div class="bar" style="gap:6px">${!st||!st.registered?`<button class="btn ghost" data-invite="${esc(s.email)}">העתקת הזמנה</button>`:''}${self?'':`<button class="btn danger" data-delstaff="${esc(s.email)}">${isSuper?'הסרה':'הסרה מהאגף'}</button>`}</div></td></tr>`}).join('');
+  return`<div class="head"><div><h2>צוות${!isSuper&&myDept()?' – אגף '+esc(myDept()):''}</h2><p>${isSuper?'כל אנשי הצוות בכל האגפים. כאן קובעים מי אדמין של איזה אגף.':'המדריכים של האגף שלך. אחרי ההוספה משבצים אותם לחוגים בטופס החוג.'}</p></div></div>
+  <div class="card" style="margin-top:0"><h3>${isSuper?'הוספת איש/אשת צוות':'הוספת מדריך/ה לאגף'}</h3>
   <div class="bar"><label class="field" style="flex:1 1 160px">שם<input id="sName" autocomplete="off"></label>
   <label class="field" style="flex:1 1 220px">אימייל<input id="sEmail" type="email" dir="ltr" autocomplete="off"></label>
-  <label class="field">תפקיד<select id="sRole"><option value="teacher">מדריך/ה</option><option value="admin">אדמין</option></select></label>
+  ${isSuper?`<label class="field">תפקיד<select id="sRole"><option value="teacher">מדריך/ה</option><option value="admin">אדמין אגף</option><option value="super">מנהל/ת ראשי/ת</option></select></label>
+  <label class="field" style="flex:1 1 160px">שם האגף (לאדמין אגף)<input id="sDept" autocomplete="off" placeholder="למשל: ספורט"></label>`:''}
   <button class="btn" data-act="addStaff">הוספה</button></div>
-  <p class="muted">אחרי ההוספה נפתחת הודעת הזמנה לשליחה בוואטסאפ. המדריך/ה נכנס/ת לאפליקציה, לוחץ/ת "הרשמה" עם האימייל הזה ובוחר/ת סיסמה.</p></div>
-  <div class="card"><h3>הצוות (${staff.length})</h3>${staff.length?`<table class="tbl stack"><thead><tr><th>שם</th><th>תפקיד</th><th>חוגים</th><th>מצב</th><th></th></tr></thead><tbody>${rows}</tbody></table>`:'<p class="muted">אין עדיין אנשי צוות.</p>'}
-  <p class="muted">מדריך/ה רואה רק את החוגים ששובץ/ה אליהם. "הסרה" חוסמת מיד את הגישה.</p></div>
+  <p class="muted">אחרי ההוספה נפתחת הודעת הזמנה לשליחה בוואטסאפ. הם נכנסים לאפליקציה, לוחצים "הרשמה" עם האימייל הזה ובוחרים סיסמה.${isSuper?'':' מדריך/ה שכבר עובד/ת באגף אחר יצורף/תצורף גם לאגף שלך.'}</p></div>
+  <div class="card"><h3>${isSuper?'הצוות':'המדריכים באגף'} (${list.length})</h3>${list.length?`<table class="tbl stack"><thead><tr><th>שם</th><th>תפקיד</th>${isSuper?'<th>אגף</th>':''}<th>חוגים</th><th>מצב</th><th></th></tr></thead><tbody>${rows}</tbody></table>`:'<p class="muted">אין עדיין מדריכים.</p>'}
+  <p class="muted">${isSuper?'<b>מנהל/ת ראשי/ת</b> רואה ומנהל/ת את כל האגפים. <b>אדמין אגף</b> רואה רק את החוגים של האגף שלו/ה ומוסיף/ה לו מדריכים. <b>מדריך/ה</b> רואה רק את החוגים ששובץ/ה אליהם. "הסרה" חוסמת מיד את הגישה.':'מדריך/ה רואה רק את החוגים ששובץ/ה אליהם. "הסרה מהאגף" מוציאה את המדריך/ה מהאגף ומהחוגים שלך.'}</p></div>
   <div class="card"><h3>התראות במייל</h3>
-  <p class="muted" style="margin:0">את מקבלי ההתראות קובעים <b>לכל חוג בנפרד</b>, בטופס החוג (עריכת החוג ← "התראות במייל").<br><b>משתתף חדש:</b> מייל מיידי בכל פעם שמדריך/ה מוסיף/ה משתתף/ת.<br><b>סיכום שיעור:</b> שעתיים אחרי שעת הסיום של כל שיעור: מי נכח/ה (חדשים מסומנים), מי בלי צמיד, ומי לא הגיע/ה. אפשר לשלוח סיכום גם ידנית, מעמוד השיעור.<br>המיילים נשלחים מחשבון ה-Gmail שחובר (הגדרה חד-פעמית, ראו README).</p></div>`;
+  <p class="muted" style="margin:0">את מקבלי ההתראות קובעים <b>לכל חוג בנפרד</b>, בטופס החוג (עריכת החוג ← "התראות במייל").<br><b>משתתף חדש:</b> מייל מיידי בכל פעם שמדריך/ה מוסיף/ה משתתף/ת.<br><b>סיכום שיעור:</b> כשהמדריך/ה שולח/ת את הדוח, או שעתיים אחרי סוף השיעור: מי נכח/ה (חדשים מסומנים), מי בלי צמיד, ומי לא הגיע/ה.</p></div>`;
 }
 
 /* ---------- login screens ---------- */
@@ -603,7 +623,7 @@ function vReports(){
   <div class="bar"><button class="btn ghost" data-act="backup">הורדת גיבוי</button><label class="btn ghost" style="cursor:pointer">העלאת קובץ גיבוי<input type="file" id="restoreFile" accept=".json,application/json" hidden></label></div></div>`:''}`;
 }
 
-function vAccount(){return`<div class="head"><div><h2>החשבון שלי</h2><p>מחובר/ת בתור <span dir="ltr">${esc(me?me.email:'')}</span> · ${isAdmin?'אדמין':'מדריך/ה'}</p></div></div>
+function vAccount(){return`<div class="head"><div><h2>החשבון שלי</h2><p>מחובר/ת בתור <span dir="ltr">${esc(me?me.email:'')}</span> · ${ROLE[myRole]||''}${myRole==='admin'&&myDept()?' · אגף '+esc(myDept()):''}</p></div></div>
   <div class="card" style="margin-top:0"><h3>שינוי סיסמה</h3><div class="bar"><label class="field" style="flex:1 1 220px">סיסמה חדשה (לפחות 6 תווים)<input id="newPw" type="password" dir="ltr" autocomplete="new-password" minlength="6"></label><button class="btn" data-act="changePw">שמירה</button></div></div>`}
 
 /* ---------- actions ---------- */
@@ -720,7 +740,7 @@ async function importData(d){
 }
 
 /* staff actions */
-async function staffAct(fn,okMsg){setSync('שומר…');const{error}=await fn();if(error){toast(/אדמין/.test(error.message)?error.message:error.code==='42501'?'אין לך הרשאה':'הפעולה נכשלה: '+error.message)}else if(okMsg)toast(okMsg);await loadStaff();setSync('נשמר ✓');render()}
+async function staffAct(fn,okMsg){setSync('שומר…');const{error}=await fn();if(error){toast(/אדמין|מנהל/.test(error.message)?error.message:error.code==='42501'?'אין לך הרשאה':'הפעולה נכשלה: '+error.message)}else if(okMsg)toast(okMsg);await loadStaff();setSync('נשמר ✓');render()}
 function showInvite(s){
   const txt=inviteText(s);
   modal(`<h2>הזמנה ל${esc(s.name||s.email)}</h2><p class="muted" style="margin:0">ההודעה הועתקה. מדביקים אותה בוואטסאפ או במייל:</p><textarea class="inp" rows="7" readonly style="width:100%">${esc(txt)}</textarea><div class="acts"><button class="btn" type="button" data-cancel>סגירה</button></div>`);
@@ -733,7 +753,8 @@ document.addEventListener('click',async e=>{
   const d=t.dataset;
   if(d.auth){const em=document.querySelector('#loginForm [name=email]');ui.authEmail=em?em.value.trim():'';ui.auth=d.auth;render();return}
   if(d.invite){const s=staff.find(x=>x.email===d.invite);if(s)showInvite(s);return}
-  if(d.delstaff){if(await ask('הסרה מהצוות',`להסיר את ${d.delstaff}? הגישה לנתונים תיחסם מיד. הנתונים שהוזנו נשארים.`,'הסרה'))staffAct(()=>sb.from('staff').delete().eq('email',d.delstaff),'הוסר/ה מהצוות');return}
+  if(d.delstaff){if(!await ask(isSuper?'הסרה מהצוות':'הסרה מהאגף',isSuper?`להסיר את ${d.delstaff}? הגישה לנתונים תיחסם מיד. הנתונים שהוזנו נשארים.`:`להוציא את ${d.delstaff} מהאגף שלך ומהחוגים שלך? הנתונים שהוזנו נשארים.`,'הסרה'))return;
+    const{data,error}=await sb.rpc('remove_staff',{p_email:d.delstaff});toast(error?'הפעולה נכשלה: '+error.message:data==='removed'?'הוסר/ה':data==='not_allowed'?'אין הרשאה':String(data));await loadStaff();await loadAll();render();return}
   if(d.mark){setMark(d.id,d.mark);return}
   if(d.open){const s=S.sessions[d.open];if(!s)return;lastSaved=null;ui.date=s.date;ui.time=s.time;render();window.scrollTo({top:0,behavior:'smooth'});return}
   if(d.prm!==undefined){ui.paste.splice(Number(d.prm),1);render();return}
@@ -788,11 +809,15 @@ document.addEventListener('click',async e=>{
   else if(a==='recheck')enter(me);
   else if(a==='changePw'){const v=$('#newPw').value;if(v.length<6)return toast('הסיסמה צריכה להיות לפחות 6 תווים');const{error}=await sb.auth.updateUser({password:v});toast(error?'שינוי הסיסמה נכשל: '+error.message:'הסיסמה שונתה');if(!error)$('#newPw').value=''}
   else if(a==='importLocal'){let x;try{x=JSON.parse(localStorage.getItem('att-data')||'{}')}catch(_){}if(x&&x.courses&&await importData(x)){try{localStorage.setItem('att-data-migrated',localStorage.getItem('att-data'));localStorage.removeItem('att-data')}catch(_){}render()}}
-  else if(a==='addStaff'){const em=$('#sEmail').value.trim().toLowerCase(),nm=$('#sName').value.trim(),rl=$('#sRole').value;
+  else if(a==='addStaff'){const em=lc($('#sEmail').value.trim()),nm=$('#sName').value.trim(),rl=isSuper?$('#sRole').value:'teacher',dp=isSuper?$('#sDept').value.trim():'';
     if(!nm){toast('חסר שם');return $('#sName').focus()}
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast('האימייל לא תקין');return $('#sEmail').focus()}
-    if(staff.some(s=>s.email.toLowerCase()===em)){toast('האימייל הזה כבר ברשימה');return}
-    await staffAct(()=>sb.from('staff').insert({email:em,name:nm,role:rl}),'נוסף/ה לצוות');const s=staff.find(x=>x.email===em);if(s)showInvite(s)}
+    if(isSuper&&rl==='admin'&&!dp){toast('לאדמין אגף צריך שם אגף');return $('#sDept').focus()}
+    t.disabled=true;const{data,error}=await sb.rpc('add_staff',{p_email:em,p_name:nm,p_role:rl,p_dept:dp});t.disabled=false;
+    if(error){toast('ההוספה נכשלה: '+error.message);return}
+    const msg={added:'נוסף/ה לצוות',joined:'המדריך/ה כבר עובד/ת באגף אחר, וצורף/ה גם לאגף שלך',exists:'האימייל הזה כבר ברשימה',is_admin:'האימייל הזה שייך לאדמין',bad_email:'האימייל לא תקין',not_allowed:'אין הרשאה'};
+    toast(msg[data]||String(data));await loadStaff();render();
+    if(data==='added'){const s=staffRow(em);if(s)showInvite(s)}}
 });
 document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='fQ'){ui.q=t.value;render();return}
@@ -801,7 +826,7 @@ document.addEventListener('input',e=>{const t=e.target;
   if(t.dataset.be){const id=t.dataset.id;(ui.edits[id]=ui.edits[id]||{})[t.dataset.be]=t.value;const c=$('#edCount');if(c)c.textContent=Object.keys(ui.edits).length+' שינויים לא שמורים';return}
   if(t.closest('#courseForm'))saveDraft();
 });
-function saveDraft(){const f=$('#courseForm');if(!f)return;ui.draft={name:f.name.value,day:f.day.value===''?'':Number(f.day.value),time:f.time.value,end:f.end.value,ticket:f.ticket.checked,teachers:[...f.querySelectorAll('[name=tch]:checked')].map(x=>x.value),notify:[...f.querySelectorAll('[name=ntf]:checked')].map(x=>x.value)}}
+function saveDraft(){const f=$('#courseForm');if(!f)return;ui.draft={name:f.name.value,day:f.day.value===''?'':Number(f.day.value),time:f.time.value,end:f.end.value,...(f.owner?{owners:f.owner.value?[f.owner.value]:[]}:{}),ticket:f.ticket.checked,teachers:[...f.querySelectorAll('[name=tch]:checked')].map(x=>x.value),notify:[...f.querySelectorAll('[name=ntf]:checked')].map(x=>x.value)}}
 document.addEventListener('paste',e=>{const t=e.target;if(!t.dataset||t.dataset.pe===undefined)return;
   const txt=(e.clipboardData||window.clipboardData).getData('text');if(!/[\t\n]/.test(txt.trim()))return;
   e.preventDefault();const rows=parsePaste(txt);if(!rows.length)return;
@@ -828,7 +853,8 @@ document.addEventListener('change',e=>{const t=e.target;
   else if(t.id==='rFrom'){ui.rFrom=t.value;render()}
   else if(t.id==='rTo'){ui.rTo=t.value;render()}
   else if(t.id==='restoreFile'&&t.files[0]){const r=new FileReader();r.onload=async()=>{let x;try{x=JSON.parse(r.result)}catch(_){return toast('הקובץ אינו קובץ גיבוי תקין')}if(!x||x.app!=='attendance'||!x.courses)return toast('הקובץ אינו קובץ גיבוי של האפליקציה');if(await importData(x))render()};r.readAsText(t.files[0]);t.value=''}
-  else if(t.dataset.role){const em=t.dataset.role,v=t.value;staffAct(()=>sb.from('staff').update({role:v}).eq('email',em),v==='admin'?'עכשיו זה אדמין':'עכשיו זה מדריך/ה')}
+  else if(t.dataset.dept!==undefined&&t.matches('input[data-dept]')){const em=t.dataset.dept,v=t.value.trim();staffAct(()=>sb.from('staff').update({dept:v}).eq('email',em),'שם האגף נשמר')}
+  else if(t.dataset.role){const em=t.dataset.role,v=t.value;staffAct(()=>sb.from('staff').update({role:v}).eq('email',em),'התפקיד עודכן: '+ROLE[v])}
 });
 document.addEventListener('submit',async e=>{
   const f=e.target;
@@ -884,7 +910,7 @@ async function enter(user){
   try{const{data,error}=await sb.rpc('my_role');if(error)throw error;role=data||null;try{localStorage.setItem('att-role',JSON.stringify([user.email,role]))}catch(x){}}
   catch(e){try{const c=JSON.parse(localStorage.getItem('att-role')||'[]');if(c[0]===user.email)role=c[1]}catch(x){}}
   if(!role){mode='pending';setSync('ממתין לאישור');render();return}
-  isAdmin=role==='admin';
+  myRole=role;isAdmin=role==='admin'||role==='super';isSuper=role==='super';
   await loadAll();if(isAdmin)await loadStaff();else{try{const{data}=await sb.from('staff').select('*');staff=data||[]}catch(e){}}
   mode='db';route();
   if(!subscribed){subscribed=true;subscribe();
