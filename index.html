@@ -155,6 +155,10 @@ tr.picked td{background:var(--panel)}
 .savebar.dirty .btn{background:var(--deep);border-color:var(--deep);min-width:140px}
 .savebar.dirty .btn.ghost{background:transparent;color:var(--ropeInk);border-color:var(--ropeInk)}
 .savebar.wait{border-color:var(--warn);color:var(--warn)}
+.pw{display:block;position:relative}
+.pw input{width:100%;padding-right:48px}
+.eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;background:none;color:var(--mut);display:grid;place-items:center;border-radius:8px}
+.eye:hover{color:var(--pool)}.eye svg{width:22px;height:22px}
 .login{max-width:420px;margin:10px auto 0;display:grid;gap:12px;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:22px}
 .login .err{color:var(--warn);font-weight:700;min-height:1.5em;margin:0}
 .atabs{display:flex;gap:4px;border-bottom:2px solid var(--line)}
@@ -547,7 +551,7 @@ function inviteText(s){return`שלום${s.name?' '+s.name:''},\nהוזמנת ל�
 function vStaff(){
   const mine=lc(me.email),ord={super:0,admin:1,teacher:2};
   const list=(isSuper?staff.slice():staff.filter(s=>s.role==='teacher'&&(s.managers||[]).map(lc).includes(mine))).sort((a,b)=>ord[a.role]-ord[b.role]||byName(a,b));
-  const rows=list.map(s=>{const st=staffStat[lc(s.email)],self=lc(s.email)===mine;
+  const row=s=>{const st=staffStat[lc(s.email)],self=lc(s.email)===mine;
     const status=!st||!st.registered?'ממתין/ה להרשמה':!st.confirmed?'נרשם/ה, עוד לא אישר/ה מייל':'פעיל/ה';
     const cs=coursesSorted().filter(c=>s.role==='admin'?(c.owners||[]).map(lc).includes(lc(s.email)):(c.teachers||[]).map(lc).includes(lc(s.email)));
     const deptCell=s.role==='admin'?(isSuper?`<input class="inp" data-dept="${esc(s.email)}" value="${esc(s.dept||'')}" placeholder="שם האגף">`:esc(s.dept||'')):s.role==='teacher'?esc((s.managers||[]).map(deptOf).join(', ')||'–'):'<span class="muted">כל האגפים</span>';
@@ -555,7 +559,10 @@ function vStaff(){
     <td>${isSuper?`<select class="inp" data-role="${esc(s.email)}" ${self?'disabled title="אי אפשר לשנות את התפקיד של עצמך"':''}>${['super','admin','teacher'].map(r=>`<option value="${r}"${s.role===r?' selected':''}>${ROLE[r]}</option>`).join('')}</select>`:ROLE[s.role]}</td>
     ${isSuper?`<td>${deptCell}</td>`:''}
     <td>${cs.length?cs.map(c=>`<a href="#course/${encodeURIComponent(c.id)}">${esc(c.name)}</a>`).join(', '):'<span class="muted">–</span>'}</td><td>${status}</td>
-    <td><div class="bar" style="gap:6px">${!st||!st.registered?`<button class="btn ghost" data-invite="${esc(s.email)}">העתקת הזמנה</button>`:''}${self?'':`<button class="btn danger" data-delstaff="${esc(s.email)}">${isSuper?'הסרה':'הסרה מהאגף'}</button>`}</div></td></tr>`}).join('');
+    <td><div class="bar" style="gap:6px">${!st||!st.registered?`<button class="btn ghost" data-invite="${esc(s.email)}">העתקת הזמנה</button>`:''}${self?'':`<button class="btn danger" data-delstaff="${esc(s.email)}">${isSuper?'הסרה':'הסרה מהאגף'}</button>`}</div></td></tr>`};
+  const head=`<thead><tr><th>שם</th><th>תפקיד</th>${isSuper?'<th>אגף</th>':''}<th>חוגים</th><th>מצב</th><th></th></tr></thead>`;
+  const adm=list.filter(s=>s.role!=='teacher'),tch=list.filter(s=>s.role==='teacher');
+  const table=(arr,empty)=>arr.length?`<table class="tbl stack">${head}<tbody>${arr.map(row).join('')}</tbody></table>`:`<p class="muted">${empty}</p>`;
   return`<div class="head"><div><h2>צוות${!isSuper&&myDept()?' – אגף '+esc(myDept()):''}</h2><p>${isSuper?'כל אנשי הצוות בכל האגפים. כאן קובעים מי אדמין של איזה אגף.':'המדריכים של האגף שלך. אחרי ההוספה משבצים אותם לחוגים בטופס החוג.'}</p></div></div>
   <div class="card" style="margin-top:0"><h3>${isSuper?'הוספת איש/אשת צוות':'הוספת מדריך/ה לאגף'}</h3>
   <div class="bar"><label class="field" style="flex:1 1 160px">שם<input id="sName" autocomplete="off"></label>
@@ -564,7 +571,8 @@ function vStaff(){
   <label class="field" style="flex:1 1 160px">שם האגף (לאדמין אגף)<input id="sDept" autocomplete="off" placeholder="למשל: ספורט"></label>`:''}
   <button class="btn" data-act="addStaff">הוספה</button></div>
   <p class="muted">אחרי ההוספה נפתחת הודעת הזמנה לשליחה בוואטסאפ. הם נכנסים לאפליקציה, לוחצים "הרשמה" עם האימייל הזה ובוחרים סיסמה.${isSuper?'':' מדריך/ה שכבר עובד/ת באגף אחר יצורף/תצורף גם לאגף שלך.'}</p></div>
-  <div class="card"><h3>${isSuper?'הצוות':'המדריכים באגף'} (${list.length})</h3>${list.length?`<table class="tbl stack"><thead><tr><th>שם</th><th>תפקיד</th>${isSuper?'<th>אגף</th>':''}<th>חוגים</th><th>מצב</th><th></th></tr></thead><tbody>${rows}</tbody></table>`:'<p class="muted">אין עדיין מדריכים.</p>'}
+  ${isSuper?`<div class="card"><h3>מנהלים ואדמינים (${adm.length})</h3>${table(adm,'אין עדיין אדמינים.')}</div>`:''}
+  <div class="card"><h3>${isSuper?'מדריכים':'המדריכים באגף'} (${tch.length})</h3>${table(tch,'אין עדיין מדריכים.')}
   <p class="muted">${isSuper?'<b>מנהל/ת ראשי/ת</b> רואה ומנהל/ת את כל האגפים. <b>אדמין אגף</b> רואה רק את החוגים של האגף שלו/ה ומוסיף/ה לו מדריכים. <b>מדריך/ה</b> רואה רק את החוגים ששובץ/ה אליהם. "הסרה" חוסמת מיד את הגישה.':'מדריך/ה רואה רק את החוגים ששובץ/ה אליהם. "הסרה מהאגף" מוציאה את המדריך/ה מהאגף ומהחוגים שלך.'}</p></div>
   <div class="card"><h3>התראות במייל</h3>
   <p class="muted" style="margin:0">את מקבלי ההתראות קובעים <b>לכל חוג בנפרד</b>, בטופס החוג (עריכת החוג ← "התראות במייל").<br><b>משתתף חדש:</b> מייל מיידי בכל פעם שמדריך/ה מוסיף/ה משתתף/ת.<br><b>סיכום שיעור:</b> כשהמדריך/ה שולח/ת את הדוח, או שעתיים אחרי סוף השיעור: מי נכח/ה (חדשים מסומנים), מי בלי צמיד, ומי לא הגיע/ה.</p></div>`;
@@ -746,6 +754,17 @@ function showInvite(s){
   modal(`<h2>הזמנה ל${esc(s.name||s.email)}</h2><p class="muted" style="margin:0">ההודעה הועתקה. מדביקים אותה בוואטסאפ או במייל:</p><textarea class="inp" rows="7" readonly style="width:100%">${esc(txt)}</textarea><div class="acts"><button class="btn" type="button" data-cancel>סגירה</button></div>`);
   navigator.clipboard&&navigator.clipboard.writeText(txt).catch(()=>{const t=$('#mbox textarea');t&&t.select()});
 }
+
+/* ---------- show / hide password (eye button) ---------- */
+const EYE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7c1.8 0 3.4-.5 4.8-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+function addEyes(){document.querySelectorAll('input[type=password]').forEach(inp=>{if(inp.parentElement.classList.contains('pw'))return;
+  const w=document.createElement('span');w.className='pw';inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
+  const b=document.createElement('button');b.type='button';b.className='eye';b.dataset.eye='1';b.setAttribute('aria-label','הצגת הסיסמה');b.title='הצגת הסיסמה';b.innerHTML=EYE;w.appendChild(b)})}
+new MutationObserver(addEyes).observe(document.body,{childList:true,subtree:true});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-eye]');if(!b)return;e.preventDefault();e.stopPropagation();
+  const inp=b.parentElement.querySelector('input');const show=inp.type==='password';inp.type=show?'text':'password';
+  b.innerHTML=show?EYE_OFF:EYE;const l=show?'הסתרת הסיסמה':'הצגת הסיסמה';b.setAttribute('aria-label',l);b.title=l;inp.focus()},true);
 
 /* ---------- events ---------- */
 document.addEventListener('click',async e=>{
