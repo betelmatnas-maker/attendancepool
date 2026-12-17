@@ -773,7 +773,10 @@ document.addEventListener('click',async e=>{
   if(d.auth){const em=document.querySelector('#loginForm [name=email]');ui.authEmail=em?em.value.trim():'';ui.auth=d.auth;render();return}
   if(d.invite){const s=staff.find(x=>x.email===d.invite);if(s)showInvite(s);return}
   if(d.delstaff){if(!await ask(isSuper?'הסרה מהצוות':'הסרה מהאגף',isSuper?`להסיר את ${d.delstaff}? הגישה לנתונים תיחסם מיד. הנתונים שהוזנו נשארים.`:`להוציא את ${d.delstaff} מהאגף שלך ומהחוגים שלך? הנתונים שהוזנו נשארים.`,'הסרה'))return;
-    const{data,error}=await sb.rpc('remove_staff',{p_email:d.delstaff});toast(error?'הפעולה נכשלה: '+error.message:data==='removed'?'הוסר/ה':data==='not_allowed'?'אין הרשאה':String(data));await loadStaff();await loadAll();render();return}
+    const{data,error}=await sb.rpc('remove_staff',{p_email:d.delstaff});
+    toast(error?(/remove_staff|function|schema cache/i.test(error.message)?'צריך להריץ ב-Supabase את supabase-setup.sql המעודכן (עדכון האגפים)':'ההסרה נכשלה: '+error.message)
+      :({removed:'הוסר/ה מהצוות',not_allowed:'אין לך הרשאה להסיר את איש/אשת הצוות הזה',not_found:'איש/אשת הצוות לא נמצא/ה. רעננו את הדף ונסו שוב',self:'אי אפשר להסיר את עצמך'})[data]||String(data));
+    await loadStaff();await loadAll();render();return}
   if(d.mark){setMark(d.id,d.mark);return}
   if(d.open){const s=S.sessions[d.open];if(!s)return;lastSaved=null;ui.date=s.date;ui.time=s.time;render();window.scrollTo({top:0,behavior:'smooth'});return}
   if(d.prm!==undefined){ui.paste.splice(Number(d.prm),1);render();return}
@@ -833,7 +836,7 @@ document.addEventListener('click',async e=>{
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast('האימייל לא תקין');return $('#sEmail').focus()}
     if(isSuper&&rl==='admin'&&!dp){toast('לאדמין אגף צריך שם אגף');return $('#sDept').focus()}
     t.disabled=true;const{data,error}=await sb.rpc('add_staff',{p_email:em,p_name:nm,p_role:rl,p_dept:dp});t.disabled=false;
-    if(error){toast('ההוספה נכשלה: '+error.message);return}
+    if(error){toast(/add_staff|function|schema cache/i.test(error.message)?'צריך להריץ ב-Supabase את supabase-setup.sql המעודכן (עדכון האגפים)':'ההוספה נכשלה: '+error.message);return}
     const msg={added:'נוסף/ה לצוות',joined:'המדריך/ה כבר עובד/ת באגף אחר, וצורף/ה גם לאגף שלך',exists:'האימייל הזה כבר ברשימה',is_admin:'האימייל הזה שייך לאדמין',bad_email:'האימייל לא תקין',not_allowed:'אין הרשאה'};
     toast(msg[data]||String(data));await loadStaff();render();
     if(data==='added'){const s=staffRow(em);if(s)showInvite(s)}}
