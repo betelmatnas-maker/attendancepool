@@ -201,7 +201,7 @@ const ICON={att:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 
 /* ---------- state ---------- */
 const S={courses:{},members:{},sessions:{}};
-const ui={view:'home',course:null,ctab:'lesson',editId:null,paste:[],sel:new Set(),editMode:false,edits:{},draft:null,date:today(),time:'',q:'',rCourse:'all',rFrom:'',rTo:'',auth:'in',authEmail:''};
+const ui={imp:[],view:'home',course:null,ctab:'lesson',editId:null,paste:[],sel:new Set(),editMode:false,edits:{},draft:null,date:today(),time:'',q:'',rCourse:'all',rFrom:'',rTo:'',auth:'in',authEmail:''};
 let sb=null,me=null,isAdmin=false,isSuper=false,myRole='',mode='loading';
 const ROLE={super:'מנהל/ת ראשי/ת',admin:'אדמין אגף',teacher:'מדריך/ה'};
 const lc=s=>String(s||'').toLowerCase();
@@ -225,12 +225,12 @@ const byLast=(a,b)=>(a.last||'').localeCompare(b.last||'','he')||(a.first||'').l
 const normName=s=>String(s||'').replace(/\s+/g,' ').trim();
 const fixPhone=p=>{p=String(p||'').trim();const d=p.replace(/[^\d+]/g,'');if(/^5\d{8}$/.test(d))return'0'+d;if(/^\+?9725\d{8}$/.test(d))return'0'+d.replace(/^\+?972/,'');if(/^\+?972[2-9]\d{7}$/.test(d))return'0'+d.replace(/^\+?972/,'');return p};
 function toRow(col,id,d){
-  if(col==='courses')return{id,name:d.name,day:d.day===''||d.day==null?null:Number(d.day),time:nz(d.time),ticket:!!d.ticket,end_time:nz(d.end),created:nz(d.created),teachers:(d.teachers||[]).map(e=>String(e).toLowerCase()),owners:(d.owners||[]).map(lc),notify_emails:(d.notify||[]).map(e=>String(e).toLowerCase())};
+  if(col==='courses')return{id,name:d.name,day:d.day===''||d.day==null?null:Number(d.day),time:nz(d.time),ticket:!!d.ticket,end_time:nz(d.end),ext_id:nz(d.ext),created:nz(d.created),teachers:(d.teachers||[]).map(e=>String(e).toLowerCase()),owners:(d.owners||[]).map(lc),notify_emails:(d.notify||[]).map(e=>String(e).toLowerCase())};
   if(col==='members')return{id,course_id:d.courseId,name:fullName(d),first_name:d.first||'',last_name:d.last||'',phone:d.phone||'',since:nz(d.since),archived:!!d.archived,created:nz(d.created)};
   return{id,course_id:d.courseId,date:d.date,time:d.time,att:d.att||{},tix:d.tix||{},updated:d.updated||new Date().toISOString(),updated_by:me?me.email:null};
 }
 function fromRow(col,r){
-  if(col==='courses')return{name:r.name,day:r.day==null?'':r.day,time:r.time||'',end:r.end_time||'',ticket:!!r.ticket,created:r.created||'',teachers:r.teachers||[],owners:r.owners||[],notify:r.notify_emails||[]};
+  if(col==='courses')return{name:r.name,day:r.day==null?'':r.day,time:r.time||'',end:r.end_time||'',ext:r.ext_id||'',ticket:!!r.ticket,created:r.created||'',teachers:r.teachers||[],owners:r.owners||[],notify:r.notify_emails||[]};
   if(col==='members'){let f=r.first_name||'',l=r.last_name||'';if(!f&&!l)[f,l]=splitName(r.name);return{courseId:r.course_id,first:f,last:l,name:(f+' '+l).trim(),phone:r.phone||'',since:r.since||'',archived:!!r.archived,created:r.created||''}}
   return{courseId:r.course_id,date:r.date,time:r.time,att:r.att||{},tix:r.tix||{},updated:r.updated,by:r.updated_by||'',sent:r.summary_sent_at||'',submitted:r.submitted_at||'',subBy:r.submitted_by||''};
 }
@@ -298,6 +298,7 @@ async function route(){
   else if(v==='new'&&isAdmin){if(ui.view!=='form'||ui.editId)ui.draft=null;ui.view='form';ui.editId=null;resetTemp()}
   else if(v==='edit'&&id&&isAdmin){if(ui.editId!==id)ui.draft=null;ui.view='form';ui.editId=id;resetTemp()}
   else if(v==='staff'&&isAdmin)ui.view='staff';
+  else if(v==='import'&&isAdmin)ui.view='import';
   else if(v==='reports'&&isAdmin){ui.view='reports';if(id&&S.courses[id])ui.rCourse=id}
   else if(v==='account')ui.view='account';
   else ui.view='home';
@@ -305,7 +306,7 @@ async function route(){
 }
 window.addEventListener('hashchange',route);
 setInterval(()=>{if(mode==='db'&&ui.view==='course'&&ui.ctab==='lesson'&&!document.querySelector('#modal:not([hidden])'))render()},60000);
-window.addEventListener('beforeunload',e=>{if(Object.keys(ui.edits).length||ui.paste.length||(ui.course&&dirtyIn(ui.course).length)){e.preventDefault();e.returnValue=''}});
+window.addEventListener('beforeunload',e=>{if((ui.imp||[]).length||Object.keys(ui.edits).length||ui.paste.length||(ui.course&&dirtyIn(ui.course).length)){e.preventDefault();e.returnValue=''}});
 
 /* ---------- render ---------- */
 function render(){
@@ -317,12 +318,12 @@ function render(){
     return;
   }
   const links=isAdmin?[['home','חוגים'],['staff','צוות'],['reports','דוחות']]:[['home','החוגים שלי'],['account','החשבון שלי']];
-  const cur=ui.view==='course'||ui.view==='form'?'home':ui.view;
+  const cur=ui.view==='course'||ui.view==='form'||ui.view==='import'?'home':ui.view;
   nav.hidden=false;nav.innerHTML=links.map(([k,t])=>`<a href="#${k}"${k===cur?' aria-current="page"':''}>${t}</a>`).join('');
   if(ui.view==='course'&&!course()){ui.view='home'}
   if(ui.view==='form'&&ui.editId&&!S.courses[ui.editId]){ui.view='home'}
   const a=document.activeElement,aid=a&&a.id,sel=a&&a.selectionStart;
-  $('#view').innerHTML=ui.view==='course'?vCourse(course()):ui.view==='form'?vForm():ui.view==='staff'?vStaff():ui.view==='reports'?vReports():ui.view==='account'?vAccount():vHome();
+  $('#view').innerHTML=ui.view==='import'?vImport():ui.view==='course'?vCourse(course()):ui.view==='form'?vForm():ui.view==='staff'?vStaff():ui.view==='reports'?vReports():ui.view==='account'?vAccount():vHome();
   if(aid){const e=document.getElementById(aid);if(e){e.focus();try{if(sel!=null)e.setSelectionRange(sel,sel)}catch(x){}}}
 }
 
@@ -345,7 +346,7 @@ function vHome(){
     const wk=weekStart(),ssW=sessionsOf('all').filter(s=>s.date>=wk),noT=cs.filter(c=>!(c.teachers||[]).length).length;
     const groups={};cs.forEach(c=>{const k=isSuper?(courseDept(c)||'ללא אגף'):'';(groups[k]=groups[k]||[]).push(c)});
     const gkeys=Object.keys(groups).sort((a,b)=>(a==='ללא אגף')-(b==='ללא אגף')||a.localeCompare(b,'he'));
-    return`${installCard()}<div class="head"><div><h2>${isSuper?'לוח בקרה – כל האגפים':'לוח בקרה'+(myDept()?' – אגף '+esc(myDept()):'')}</h2><p>${isSuper?'כל החוגים של כל האגפים, לפי אגף.':'החוגים, המדריכים והנוכחות של האגף שלך.'}</p></div><a class="btn big" href="#new">+ חוג חדש</a></div>
+    return`${installCard()}<div class="head"><div><h2>${isSuper?'לוח בקרה – כל האגפים':'לוח בקרה'+(myDept()?' – אגף '+esc(myDept()):'')}</h2><p>${isSuper?'כל החוגים של כל האגפים, לפי אגף.':'החוגים, המדריכים והנוכחות של האגף שלך.'}</p></div><div class="bar"><a class="btn ghost" href="#import">⬆ ייבוא מתוכנת התשלום</a><a class="btn big" href="#new">+ חוג חדש</a></div></div>
     <div class="kpis"><div class="kpi"><b>${cs.length}</b><span>חוגים</span></div><div class="kpi"><b>${myTeachers().length}</b><span>מדריכים</span></div>
     <div class="kpi"><b>${Object.values(S.members).filter(m=>!m.archived).length}</b><span>משתתפים</span></div><div class="kpi"><b>${ssW.reduce((n,s)=>n+nAtt(s),0)}</b><span>נוכחויות השבוע (${ssW.length} שיעורים)</span></div>
     ${noT?`<div class="kpi w"><b>${noT}</b><span>חוגים בלי מדריך</span></div>`:''}</div>
@@ -420,6 +421,112 @@ function installCard(){
     <img src="icon-192.png" alt="" width="52" height="52" style="border-radius:12px;flex:none">
     <div style="flex:1 1 220px"><b>אייקון בטלפון</b><p class="muted" style="margin:2px 0 6px">כדי לפתוח את האפליקציה בלחיצה אחת ממסך הבית:</p>${how}</div>
     <button class="xbtn" data-act="hintOff" aria-label="סגירה" style="color:var(--mut)">×</button></div>`;
+}
+
+/* ---------- import groups from the payment system's Excel report ---------- */
+// parser for the payment-system export (same code goes into the app)
+function parseGroups(rows){
+  const S=v=>String(v==null?'':v).trim();
+  const lab=s=>S(s).replace(/^:+|:+$/g,'').trim();
+  const val=(r,label)=>{for(let i=0;i<r.length;i++)if(lab(r[i])===label){const a=S(r[i-1]),b=S(r[i+1]);return a||b}return null};
+  const groups=[];let g=null,head=null,last=null;
+  const phones=t=>(S(t).match(/0\d{1,2}-?\d{7}/g)||[]).map(p=>p.replace(/-/g,'').replace(/^(\d{3})(\d{7})$/,'$1-$2').replace(/^(0[2-489])(\d{7})$/,'$1-$2'));
+  const dmy=t=>{const m=S(t).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:''};
+  for(const r of rows){
+    const t=val(r,'שם המדריך');
+    if(t!==null){g={teacher:t,course:val(r,'שם החוג')||'',groupNo:'',groupName:'',note:'',price:'',members:[],total:null};groups.push(g);head=null;last=null;continue}
+    if(!g)continue;
+    let v;
+    if((v=val(r,'מספר הקבוצה'))!==null){g.groupNo=v;g.groupName=val(r,'שם הקבוצה')||'';continue}
+    if((v=val(r,'הערה לחוג'))!==null){g.note=v;continue}
+    if((v=val(r,'מחיר'))!==null){g.price=v.replace(/\u200f/g,'');continue}
+    if((v=val(r,'סה"כ משתתפים בדו"ח'))!==null){g.total=Number(v)||null;continue}
+    const cells=r.map(S);
+    if(cells.includes('פרטי')&&cells.includes('משפחה')){head={first:cells.indexOf('פרטי'),last:cells.indexOf('משפחה'),period:cells.indexOf('תקופת הרישום')};continue}
+    const addr=cells.find(c=>c.startsWith('כתובת'));
+    if(addr!==undefined){if(last){const ps=phones(addr);last.phone=ps.find(p=>/^05/.test(p))||ps[0]||''}continue}
+    if(head){const f=cells[head.first]||'',l=cells[head.last]||'';if(f||l){last={first:f,last:l,phone:'',since:head.period>=0?dmy(cells[head.period]):''};g.members.push(last)}}
+  }
+  return groups;
+}
+
+const normWords=s=>String(s||'').replace(/[^\u0590-\u05FFa-zA-Z ]/g,' ').split(/\s+/).filter(Boolean).sort().join(' ');
+function matchTeacher(name){const k=normWords(name);if(!k)return'';const cands=(isSuper?staff:myTeachers().concat(staffRow(me.email)?[staffRow(me.email)]:[]));const s=cands.find(x=>normWords(x.name)===k);return s?lc(s.email):''}
+function existingFor(g){if(!g.groupNo)return null;const e=Object.entries(S.courses).find(([,c])=>c.ext===g.groupNo);return e?{id:e[0],...e[1]}:null}
+async function readImportFiles(files){
+  try{await loadXLSX()}catch(e){toast('טעינת קורא האקסל נכשלה – בדקו חיבור לאינטרנט');return}
+  let added=0,bad=[];
+  for(const f of files){
+    try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});let rows=[];
+      wb.SheetNames.forEach(n=>{rows=rows.concat(XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:false}))});
+      const gs=parseGroups(rows);if(!gs.length){bad.push(f.name);continue}
+      gs.forEach(g=>{if(ui.imp.some(x=>x.groupNo&&x.groupNo===g.groupNo))return;const ex=existingFor(g);
+        ui.imp.push({...g,tname:g.teacher||'',file:f.name,on:true,name:(g.groupName||g.course||'קבוצה').trim(),day:ex&&hasDay(ex)?ex.day:'',time:ex?ex.time:'',end:ex?ex.end:'',ticket:ex?ex.ticket:false,
+          teacher:ex&&(ex.teachers||[])[0]||matchTeacher(g.teacher),owner:ex&&(ex.owners||[])[0]||'',exId:ex?ex.id:''});added++})}
+    catch(e){bad.push(f.name)}
+  }
+  toast(added?`נמצאו ${added} קבוצות`:'לא נמצאו קבוצות בקבצים');
+  if(bad.length)setTimeout(()=>toast('לא הצלחתי לקרוא: '+bad.join(', ')),1600);
+  render();
+}
+function vImport(){
+  ui.imp=ui.imp||[];
+  const tOpts=(isSuper?staff.filter(s=>s.role==='teacher'):myTeachers()).concat(staffRow(me.email)?[staffRow(me.email)]:[]).sort(byName);
+  const sel=(i,f,cur,opts,ph)=>`<select class="inp" data-ig="${i}" data-f="${f}">${ph?`<option value="">${ph}</option>`:''}${opts.map(([v,t])=>`<option value="${esc(v)}"${String(cur)===String(v)?' selected':''}>${esc(t)}</option>`).join('')}</select>`;
+  const cards=ui.imp.map((g,i)=>{
+    const ex=g.exId&&S.courses[g.exId],have=ex?new Set(membersOf(g.exId,true).map(m=>normName(m.name))):new Set();
+    const newM=g.members.filter(m=>!have.has(normName(m.first+' '+m.last))).length;
+    const totalOk=g.total==null||g.total===g.members.length;
+    return`<div class="card" style="${g.on?'':'opacity:.55'}">
+    <div class="bar" style="justify-content:space-between;align-items:center"><label class="chk" style="margin:0"><input type="checkbox" data-ig="${i}" data-f="on"${g.on?' checked':''}> <b style="font-size:19px">${ex?'עדכון קבוצה קיימת':'קבוצה חדשה'}</b></label>
+    <span class="muted">${esc(g.file)}${g.groupNo?' · מספר קבוצה '+esc(g.groupNo):''}</span></div>
+    <p class="muted" style="margin:6px 0 10px">מדריך/ה בקובץ: <b>${esc(g.tname||'–')}</b>${g.course?' · חוג: '+esc(g.course):''}${g.price?' · '+esc(g.price):''} · <b>${g.members.length} משתתפים</b>${totalOk?' ✓':` <span class="flag">בדוח כתוב ${g.total}</span>`}
+    ${ex?`<br><b style="color:var(--pool)">הקבוצה כבר קיימת באפליקציה ("${esc(ex.name)}")</b>: ${newM?`${newM} משתתפים חדשים יתווספו`:'אין משתתפים חדשים'}, והקיימים לא ישוכפלו.`:''}</p>
+    ${ex?`<div class="bar"><label class="field" style="flex:1 1 220px">מדריך/ה${sel(i,'teacher',g.teacher,tOpts.map(s=>[lc(s.email),s.name||s.email]),'בלי שינוי')}</label></div>`:`
+    <div class="bar">
+      <label class="field" style="flex:2 1 220px">שם הקבוצה באפליקציה<input class="inp" data-ig="${i}" data-f="name" value="${esc(g.name)}"></label>
+      <label class="field" style="flex:1 1 200px">מדריך/ה${sel(i,'teacher',g.teacher,tOpts.map(s=>[lc(s.email),s.name||s.email]),'עוד לא משובץ/ת')}</label>
+      ${isSuper?`<label class="field" style="flex:1 1 180px">אגף${sel(i,'owner',g.owner,staff.filter(s=>s.role==='admin').map(s=>[lc(s.email),(s.dept||'אגף')+' – '+(s.name||s.email)]),'ללא אגף')}</label>`:''}
+    </div>
+    <div class="bar" style="margin-top:8px">
+      <label class="field">יום${sel(i,'day',g.day,DAYS.map((d,k)=>[k,'יום '+d]),'בחירה…')}</label>
+      <label class="field">שעת התחלה<input class="inp" type="time" data-ig="${i}" data-f="time" value="${esc(g.time)}"></label>
+      <label class="field">שעת סיום<input class="inp" type="time" data-ig="${i}" data-f="end" value="${esc(g.end)}"></label>
+      <label class="chk" style="margin-bottom:4px"><input type="checkbox" data-ig="${i}" data-f="ticket"${g.ticket?' checked':''}> יש צמידים</label>
+    </div>
+    ${g.teacher?'':`<p class="muted" style="margin:6px 0 0">${tOpts.length?'המדריך/ה מהקובץ לא נמצא/ה ברשימת הצוות. אפשר לבחור מהרשימה, או לשבץ אחר כך ב"עריכת החוג".':'עוד אין מדריכים ברשימת הצוות. אפשר להוסיף אותם בלשונית <a href="#staff">צוות</a> ולשבץ אחר כך.'}</p>`}`}
+    <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">רשימת המשתתפים (${g.members.length})</summary>
+    <table class="tbl" style="margin-top:6px"><thead><tr><th>שם משפחה</th><th>שם פרטי</th><th>טלפון</th><th>מתאריך</th>${ex?'<th></th>':''}</tr></thead><tbody>
+    ${g.members.map(m=>`<tr><td>${esc(m.last)}</td><td>${esc(m.first)}</td><td><span dir="ltr">${esc(m.phone)}</span></td><td>${m.since?esc(heDate(m.since)):''}</td>${ex?`<td class="muted">${have.has(normName(m.first+' '+m.last))?'קיים/ת':'<b style="color:var(--pool)">חדש/ה</b>'}</td>`:''}</tr>`).join('')}</tbody></table></details>
+    </div>`}).join('');
+  const on=ui.imp.filter(g=>g.on);
+  return`<a class="back" href="#home">→ חזרה ללוח הבקרה</a>
+  <div class="head"><div><h2>ייבוא מתוכנת התשלום</h2><p>מעלים את דוח הנרשמים (אקסל) של כל קבוצה. אפשר לבחור כמה קבצים יחד.</p></div></div>
+  <div class="card" style="margin-top:0"><div class="bar" style="align-items:center"><label class="btn big" style="cursor:pointer">📄 בחירת קבצי אקסל<input type="file" id="impFiles" accept=".xls,.xlsx" multiple hidden></label>
+  ${ui.imp.length?`<button class="btn ghost" data-act="impClear">ניקוי</button>`:''}</div>
+  <p class="muted" style="margin-bottom:0">מכל קובץ נלקחים: שם הקבוצה, מספר הקבוצה, שם המדריך/ה, ורשימת המשתתפים עם שם משפחה, שם פרטי, טלפון נייד ותאריך תחילת הרישום. יום ושעה לא מופיעים בדוח, ולכן משלימים אותם כאן.</p></div>
+  ${ui.imp.length>1?`<div class="card"><div class="bar"><label class="field" style="flex:1 1 240px">שיבוץ מדריך/ה לכל הקבוצות בבת אחת<select class="inp" id="impAllTeacher"><option value="">בחירה…</option>${tOpts.map(s=>`<option value="${esc(lc(s.email))}">${esc(s.name||s.email)}</option>`).join('')}</select></label></div></div>`:''}
+  ${cards}
+  ${ui.imp.length?`<div class="savebar dirty" style="margin-top:18px"><span>${on.length} קבוצות מסומנות · ${on.reduce((n,g)=>n+g.members.length,0)} משתתפים</span><button class="btn big" data-act="impRun"${on.length?'':' disabled'}>הקמה</button></div>`:''}`;
+}
+function runImport(){
+  let made=0,upd=0,newM=0;const groups=ui.imp.filter(g=>g.on);
+  for(const g of groups){
+    let id=g.exId;
+    if(id&&S.courses[id]){const c=S.courses[id];
+      if(g.teacher&&!(c.teachers||[]).map(lc).includes(g.teacher))put('courses',id,{...c,teachers:[...(c.teachers||[]),g.teacher]});
+      upd++}
+    else{id=uid();
+      const owners=isSuper?(g.owner?[g.owner]:[]):[lc(me.email)];
+      put('courses',id,{name:g.name.trim()||g.groupName||'קבוצה',day:g.day===''?'':Number(g.day),time:g.time||'',end:g.end||'',ticket:!!g.ticket,teachers:g.teacher?[g.teacher]:[],owners,notify:isSuper?[]:[lc(me.email)],ext:g.groupNo||'',created:today()});
+      made++}
+    const have=new Set(membersOf(id,true).map(m=>normName(m.name)));
+    g.members.forEach(m=>{const k=normName(m.first+' '+m.last);if(!k||have.has(k))return;have.add(k);
+      const mid=uid();put('members',mid,{courseId:id,first:m.first,last:m.last,name:(m.first+' '+m.last).trim(),phone:fixPhone(m.phone),since:m.since||today(),created:today()});newM++});
+  }
+  ui.imp=[];
+  toast([made?`${made} קבוצות הוקמו`:'',upd?`${upd} קבוצות עודכנו`:'',`${newM} משתתפים נוספו`].filter(Boolean).join(' · '));
+  go('home');
 }
 
 /* ---------- course form (admin): new / edit ---------- */
@@ -818,6 +925,10 @@ document.addEventListener('click',async e=>{
       toast(data==='sent'?'✓ הדוח נשלח לאדמין':'✓ הדוח התקבל, ויישלח לאדמין בדקות הקרובות')}
     else toast(data==='locked'?'השיעור כבר סגור לשינויים':data==='already_sent'?'הדוח כבר נשלח':data==='no_session'?'לא סומנה נוכחות בשיעור הזה':String(data));
     setSync('נשמר ✓');render()}
+  else if(a==='impClear'){ui.imp=[];render()}
+  else if(a==='impRun'){const on=ui.imp.filter(g=>g.on),noDay=on.filter(g=>!g.exId&&g.day==='').length;
+    if(noDay&&!await ask('חסר יום',`ב-${noDay} קבוצות לא נבחר יום פעילות. אפשר להשלים אחר כך ב"עריכת החוג". להמשיך?`,'הקמה'))return;
+    runImport()}
   else if(a==='dropDraft'){delete drafts[sessId(ui.course,ui.date,ui.time)];saveDrafts();render()}
   else if(a==='sendSummary'){t.disabled=true;const{data,error}=await sb.rpc('send_lesson_summary',{p_session:sessId(ui.course,ui.date,ui.time),force:true});t.disabled=false;
     const msg={no_recipients:'לא הוגדרו מקבלי התראות בחוג הזה (עריכת החוג ← התראות במייל)',no_key:'שליחת המיילים עוד לא חוברה (ראו הוראות החיבור ל-Gmail)',not_allowed:'אין הרשאה',no_session:'השיעור עוד לא נשמר'};
@@ -843,6 +954,7 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='fQ'){ui.q=t.value;render();return}
+  if(t.dataset&&t.dataset.ig!==undefined&&t.type!=='checkbox'&&t.tagName!=='SELECT'){const g=ui.imp[Number(t.dataset.ig)];if(g)g[t.dataset.f]=t.value;return}
   if(t.id==='pasteIn'){if(!(e.inputType==='insertFromPaste'||/[\t\n]/.test(t.value)))return;const rows=parsePaste(t.value);if(rows.length){ui.paste=ui.paste.concat(rows);t.value='';saveDraft();render();const b=$('.pastebox');b&&b.scrollIntoView({block:'nearest'})}return}
   if(t.dataset.pe!==undefined){const i=Number(t.dataset.i);let grew=false;while(ui.paste.length<=i){ui.paste.push({first:'',last:'',phone:''});grew=true}ui.paste[i][t.dataset.pe]=t.value;if(grew){saveDraft();render()}return}
   if(t.dataset.be){const id=t.dataset.id;(ui.edits[id]=ui.edits[id]||{})[t.dataset.be]=t.value;const c=$('#edCount');if(c)c.textContent=Object.keys(ui.edits).length+' שינויים לא שמורים';return}
@@ -864,6 +976,9 @@ document.addEventListener('keydown',e=>{const id=e.target.id;
   if(e.key==='Enter'&&(id==='sName'||id==='sEmail')){e.preventDefault();document.querySelector('[data-act=addStaff]').click()}
   if(e.key==='Escape'&&!$('#modal').hidden){const c=$('#mbox [data-cancel]');c&&c.click()}});
 document.addEventListener('change',e=>{const t=e.target;
+  if(t.id==='impFiles'&&t.files.length){readImportFiles([...t.files]);t.value='';return}
+  if(t.id==='impAllTeacher'&&t.value){ui.imp.forEach(g=>g.teacher=t.value);toast('המדריך/ה שובץ/ה לכל הקבוצות');render();return}
+  if(t.dataset&&t.dataset.ig!==undefined){const g=ui.imp[Number(t.dataset.ig)],f=t.dataset.f;if(!g)return;g[f]=t.type==='checkbox'?t.checked:t.value;if(f==='on'||f==='teacher')render();return}
   if(t.closest&&t.closest('#courseForm')&&!t.dataset.pe)saveDraft();
   if(t.id==='selAll'){const ms=membersOf(ui.course,true);ui.sel=t.checked?new Set(ms.map(m=>m.id)):new Set();render();return}
   if(t.dataset.sel){t.checked?ui.sel.add(t.dataset.sel):ui.sel.delete(t.dataset.sel);render();return}
